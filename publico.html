@@ -37,11 +37,53 @@
     input, textarea { font: inherit; border: 1px solid #aa9da0; border-radius: 4px; padding: 6px; }
     dialog { max-width: min(420px, 85vw); border: 1px solid #e7dddd; border-radius: 6px; }
     dialog::backdrop { background: #0005; }
-    #nota { box-sizing: border-box; width: min(440px, calc(100% - 24px)); max-width: none; }
-    #nota h2, #nota p { margin: 0 0 8px; }
-    #form-nota { display: grid; gap: 10px; }
+    #nota {
+      box-sizing: border-box;
+      width: min(380px, calc(100% - 20px));
+      max-width: none;
+      max-height: calc(100dvh - 20px);
+      padding: 12px;
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+    #nota h2 { margin: 0 0 5px; font-size: 19px; }
+    #nota p { margin: 0 0 6px; }
+    #produto-nota { font-size: 13px; overflow-wrap: anywhere; }
+    #form-nota { display: grid; gap: 8px; }
     #form-nota input, #form-nota select, #form-nota textarea { box-sizing: border-box; width: 100%; }
-    #nota-registro { margin: 12px 0; padding: 10px; border: 1px solid #e7dddd; border-radius: 4px; }
+    .campos-nota {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: end;
+      gap: 8px;
+    }
+    .campos-nota label { min-width: 0; }
+    #nota > .acoes {
+      position: sticky;
+      bottom: -12px;
+      justify-content: flex-end;
+      margin: 8px -12px -12px;
+      padding: 8px 12px;
+      background: white;
+      border-top: 1px solid #e7dddd;
+    }
+    @supports (appearance: base-select) {
+      #motivo-nota, #motivo-nota::picker(select) { appearance: base-select; }
+      #motivo-nota::picker(select) {
+        box-sizing: border-box;
+        inline-size: anchor-size(width);
+        min-inline-size: 0;
+        max-block-size: min(10rem, 30dvh);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        border: 1px solid #aa9da0;
+        border-radius: 4px;
+        background: white;
+      }
+      #motivo-nota option { padding: 5px 8px; white-space: normal; }
+    }
+    #nota-registro { margin: 8px 0; padding: 8px; border: 1px solid #e7dddd; border-radius: 4px; }
+    #nota-registro.registro-compacto { padding: 5px 7px; font-size: 12px; color: #62585a; }
     #nota-registro p { white-space: pre-wrap; overflow-wrap: anywhere; }
     #nota-registro p:last-child { margin-bottom: 0; }
     #erro-nota:empty { display: none; }
@@ -108,20 +150,24 @@
         <select id="motivo-nota" aria-labelledby="rotulo-motivo-nota" class="situacao" required></select>
       </label>
       <label id="campo-livre-nota" hidden>Anotação livre
-        <textarea id="texto-livre-nota" maxlength="240" rows="3"></textarea>
+        <textarea id="texto-livre-nota" maxlength="240" rows="2"></textarea>
       </label>
       <label id="campo-observacao-nota" hidden>Observação (opcional)
-        <textarea id="texto-observacao-nota" maxlength="240" rows="3"></textarea>
+        <textarea id="texto-observacao-nota" maxlength="240" rows="2"></textarea>
       </label>
-      <label>Seu nome
-        <input id="autor-nota" maxlength="80" autocomplete="name" required>
-      </label>
-      <label>Peças produzidas até a ocorrência
-        <input id="quantidade-nota" type="number" min="0" max="2147483647" step="1" inputmode="numeric" placeholder="Use 0 se não produziu" required>
-      </label>
+      <div class="campos-nota">
+        <label>Seu nome
+          <input id="autor-nota" maxlength="80" autocomplete="name" required>
+        </label>
+        <label>Peças produzidas até a ocorrência
+          <input id="quantidade-nota" type="number" min="0" max="2147483647" step="1" inputmode="numeric" placeholder="0 se não produziu" required>
+        </label>
+      </div>
     </form>
     <p id="erro-nota" role="alert"></p>
     <div class="acoes">
+      <button id="editar-nota" type="button" aria-label="Editar anotação" hidden>Editar</button>
+      <button id="excluir-nota" type="button" class="secundario" aria-label="Excluir anotação" hidden>Excluir</button>
       <button id="salvar-nota" type="submit" form="form-nota" hidden>Salvar anotação</button>
       <button id="fechar-nota" type="button" class="secundario">Fechar</button>
     </div>
@@ -508,6 +554,8 @@ const mensagemAcesso = document.querySelector("#mensagem-acesso");
 const dialogo = document.querySelector("#nota");
 const formNota = document.querySelector("#form-nota");
 const salvarNota = document.querySelector("#salvar-nota");
+const editarNota = document.querySelector("#editar-nota");
+const excluirNota = document.querySelector("#excluir-nota");
 const fecharNota = document.querySelector("#fechar-nota");
 const registroNota = document.querySelector("#nota-registro");
 const motivoNota = document.querySelector("#motivo-nota");
@@ -525,6 +573,7 @@ const baixar = document.querySelector("#baixar");
 const exportar = document.querySelector("#exportar");
 let urlExcel;
 let itemDaNota;
+let notaEmExibicao;
 let versaoNota = 0;
 let versaoSessao = 0;
 
@@ -639,11 +688,10 @@ document.querySelector("#sair").onclick = async () => {
   if (error) mensagemAcesso.textContent = "Não foi possível encerrar a sessão. Tente novamente.";
 };
 
-async function atualizarItem(item, campos) {
+async function atualizarItem(item, operacao, campos) {
   if (!podeEditar(item) || ocupados.has(item.idProducao)) return false;
   ocupados.add(item.idProducao);
   try {
-    const operacao = "p_situacao" in campos ? "fabrica_mudar_situacao" : "fabrica_salvar_anotacao";
     const {data, error} = await cliente.rpc(operacao, {p_produto: item.idProducao, ...campos});
     if (error) throw error;
     const atual = filasAtuais.flatMap(fila => fila.itens).find(produto => produto.idProducao === item.idProducao);
@@ -681,7 +729,7 @@ function pedirHorario(item, situacao) {
     if (salvarHorario.disabled || !campoHorario.reportValidity()) return;
     erroHorario.textContent = "";
     salvarHorario.disabled = cancelarHorario.disabled = true;
-    const salvo = await atualizarItem(item, {p_situacao: situacao, p_horario: campoHorario.value});
+    const salvo = await atualizarItem(item, "fabrica_mudar_situacao", {p_situacao: situacao, p_horario: campoHorario.value});
     salvarHorario.disabled = cancelarHorario.disabled = false;
     if (versao !== versaoSessao || !dialogoHorario.open) return;
     if (salvo) dialogoHorario.close();
@@ -704,18 +752,23 @@ function alternarTipoNota() {
   textoObservacaoNota.disabled = campoObservacaoNota.hidden;
 }
 
-function mostrarRegistroNota(anotacao, antiga) {
+function mostrarRegistroNota(anotacao, antiga, edicao = false) {
   registroNota.replaceChildren();
-  registroNota.hidden = !anotacao && !antiga;
+  registroNota.classList.toggle("registro-compacto", edicao && Boolean(anotacao));
+  registroNota.hidden = !anotacao && (edicao || !antiga);
   if (!anotacao) {
-    if (antiga) elemento("p", registroNota, antiga);
+    if (antiga && !edicao) elemento("p", registroNota, antiga);
     return;
   }
 
-  elemento("strong", registroNota, anotacao.rotulo);
-  if (anotacao.texto) elemento("p", registroNota, anotacao.texto);
-  const quantidade = anotacao.quantidade === 1 ? "1 peça produzida" : `${anotacao.quantidade} peças produzidas`;
-  const dados = [anotacao.autor, quantidade];
+  const dados = [anotacao.autor];
+  if (edicao) {
+    dados.unshift("Último registro");
+  } else {
+    elemento("strong", registroNota, anotacao.rotulo);
+    if (anotacao.texto) elemento("p", registroNota, anotacao.texto);
+    dados.push(anotacao.quantidade === 1 ? "1 peça produzida" : `${anotacao.quantidade} peças produzidas`);
+  }
   const instante = new Date(anotacao.registrada_em);
   if (Number.isFinite(instante.getTime())) dados.push(dataNota.format(instante));
   elemento("p", registroNota, dados.filter(Boolean).join(" · "));
@@ -723,48 +776,84 @@ function mostrarRegistroNota(anotacao, antiga) {
 
 async function abrirNota(item) {
   itemDaNota = item;
+  notaEmExibicao = undefined;
   const leitura = ++versaoNota;
   formNota.reset();
   motivoNota.replaceChildren();
-  formNota.hidden = salvarNota.hidden = true;
+  formNota.hidden = salvarNota.hidden = editarNota.hidden = excluirNota.hidden = true;
   erroNota.textContent = "";
   document.querySelector("#produto-nota").textContent = [formatarOP(item.op), item.descricao].filter(Boolean).join(" — ");
   mostrarRegistroNota(null, item.observacao);
   dialogo.showModal();
+  dialogo.scrollTop = 0;
   if (!cliente || !item.idProducao) return;
 
   try {
     const {data, error} = await cliente.rpc("fabrica_ler_anotacao", {p_produto: item.idProducao});
     if (!dialogo.open || leitura !== versaoNota) return;
     if (error) throw error;
-    mostrarRegistroNota(data?.anotacao, item.observacao);
-    if (!podeEditar(item) || !data?.motivos?.length) return;
+    const {anotacao, motivos} = data ?? {};
+    const observacao = data?.observacao ?? item.observacao;
+    mostrarRegistroNota(anotacao, observacao);
+    if (!podeEditar(item) || !motivos?.length) return;
 
-    const selecione = elemento("option", motivoNota, "Selecione um motivo");
-    selecione.value = "";
-    selecione.disabled = true;
-    for (const motivo of data.motivos) elemento("option", motivoNota, motivo.rotulo).value = motivo.codigo;
-
-    if (data.anotacao) {
-      motivoNota.value = data.anotacao.motivo;
-      quantidadeNota.value = data.anotacao.quantidade;
-      const campoTexto = motivoNota.value === "livre" ? textoLivreNota : textoObservacaoNota;
-      campoTexto.value = data.anotacao.texto ?? "";
-    } else if (item.observacao) {
-      motivoNota.value = "livre";
-      textoLivreNota.value = item.observacao;
-    } else {
-      motivoNota.value = "";
-    }
-
-    alternarTipoNota();
-    formNota.hidden = salvarNota.hidden = false;
+    notaEmExibicao = {anotacao, observacao, motivos};
+    if (anotacao || observacao) editarNota.hidden = excluirNota.hidden = false;
+    else prepararEdicaoNota();
   } catch {
     if (dialogo.open && leitura === versaoNota && podeEditar(item)) {
       erroNota.textContent = "Não foi possível carregar o formulário. Confira se o SQL da atualização foi executado.";
     }
   }
 }
+
+function prepararEdicaoNota() {
+  if (!notaEmExibicao || !itemDaNota || !podeEditar(itemDaNota)) return;
+  const {anotacao, observacao, motivos} = notaEmExibicao;
+  motivoNota.replaceChildren();
+  const selecione = elemento("option", motivoNota, "Selecione um motivo");
+  selecione.value = "";
+  selecione.disabled = true;
+  for (const motivo of motivos) elemento("option", motivoNota, motivo.rotulo).value = motivo.codigo;
+
+  motivoNota.value = anotacao?.motivo ?? (observacao ? "livre" : "");
+  quantidadeNota.value = anotacao?.quantidade ?? "";
+  const campoTexto = motivoNota.value === "livre" ? textoLivreNota : textoObservacaoNota;
+  campoTexto.value = anotacao?.texto ?? observacao ?? "";
+  mostrarRegistroNota(anotacao, observacao, true);
+  alternarTipoNota();
+  erroNota.textContent = "";
+  editarNota.hidden = excluirNota.hidden = true;
+  formNota.hidden = salvarNota.hidden = false;
+  motivoNota.focus();
+}
+
+function ocupacaoNota(ocupada) {
+  salvarNota.disabled = fecharNota.disabled = editarNota.disabled = excluirNota.disabled = ocupada;
+}
+
+editarNota.onclick = prepararEdicaoNota;
+excluirNota.onclick = async () => {
+  if (!notaEmExibicao || !itemDaNota || !podeEditar(itemDaNota) || excluirNota.disabled) return;
+  if (!window.confirm("Excluir a anotação deste item?")) return;
+
+  const {anotacao, observacao} = notaEmExibicao;
+  const gravacao = versaoNota;
+  erroNota.textContent = "";
+  ocupacaoNota(true);
+  const salvo = await atualizarItem(itemDaNota, "fabrica_excluir_anotacao", {
+    p_registrada_em: anotacao?.registrada_em ?? null,
+    p_observacao_atual: observacao
+  });
+  ocupacaoNota(false);
+  if (!dialogo.open || gravacao !== versaoNota) return;
+  if (salvo) {
+    mensagem.textContent = "Anotação excluída.";
+    dialogo.close();
+  } else {
+    erroNota.textContent = mensagem.textContent;
+  }
+};
 
 motivoNota.onchange = alternarTipoNota;
 
@@ -780,14 +869,14 @@ formNota.onsubmit = async evento => {
 
   const gravacao = versaoNota;
   erroNota.textContent = "";
-  salvarNota.disabled = fecharNota.disabled = true;
-  const salvo = await atualizarItem(itemDaNota, {
+  ocupacaoNota(true);
+  const salvo = await atualizarItem(itemDaNota, "fabrica_salvar_anotacao", {
     p_motivo: motivoNota.value,
     p_autor: autor,
     p_quantidade: quantidadeNota.valueAsNumber,
     p_texto: texto
   });
-  salvarNota.disabled = fecharNota.disabled = false;
+  ocupacaoNota(false);
   if (!dialogo.open || gravacao !== versaoNota) return;
   if (salvo) dialogo.close();
   else erroNota.textContent = mensagem.textContent;
@@ -801,6 +890,7 @@ dialogo.addEventListener("close", () => {
   if (dialogo.open) return;
   versaoNota++;
   itemDaNota = undefined;
+  notaEmExibicao = undefined;
 });
 
 const rotulosSituacao = new Map([
@@ -841,7 +931,7 @@ function botoesDaFabrica(linha, item) {
         return;
       }
       seletor.disabled = true;
-      if (!await atualizarItem(item, {p_situacao: escolha})) seletor.value = situacao;
+      if (!await atualizarItem(item, "fabrica_mudar_situacao", {p_situacao: escolha})) seletor.value = situacao;
       seletor.disabled = false;
     };
   } else {
