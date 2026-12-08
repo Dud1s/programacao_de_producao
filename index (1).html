@@ -1,0 +1,1908 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mapa de Produção</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    body {
+      margin: 0;
+      border-top: 6px solid #a91120;
+      background: #fff;
+      color: #241f20;
+      font: 15px/1.45 system-ui, sans-serif;
+    }
+
+    main { max-width: 1500px; margin: auto; padding: 24px; }
+    h1, h2 { margin: 0; }
+    h2 { color: #a91120; font-size: 20px; }
+    section { margin-top: 28px; }
+
+    .painel {
+      padding: 14px;
+      margin: 12px 0;
+      border: 1px solid #ddd;
+      border-radius: 5px;
+    }
+
+    .campos, .acoes, .cabecalho {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: end;
+      gap: 10px;
+      margin: 10px 0;
+    }
+
+    .campos label { flex: 1 1 105px; min-width: 0; }
+    .campos .descricao { flex-basis: 245px; }
+    .campos input, .campos select { width: 100%; }
+    .cabecalho h2 { margin-right: auto; }
+    label { display: grid; gap: 4px; font-size: 13px; }
+
+    input, select, button, .botao {
+      border: 1px solid #a99ca0;
+      border-radius: 4px;
+      background: white;
+      color: inherit;
+      font: inherit;
+      padding: 6px 8px;
+    }
+
+    button, .botao { cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
+    .primario { background: #a91120; border-color: #a91120; color: white; }
+    .botao { display: inline-block; text-decoration: none; }
+    .arquivo { position: relative; }
+
+    .arquivo input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    :focus-visible, .arquivo:focus-within {
+      outline: 2px solid #a91120;
+      outline-offset: 2px;
+    }
+
+    .tabela { overflow: auto; border: 1px solid #ddd; }
+    table { border-collapse: collapse; min-width: 1050px; width: 100%; font-size: 13px; }
+    th, td { text-align: left; padding: 7px; border-bottom: 1px solid #eee; }
+    th { background: #a91120; color: white; white-space: nowrap; }
+    .numero { width: 8ch; text-align: right; }
+    .inicio { width: 19ch; }
+    .fim, .botoes-linha { white-space: nowrap; }
+    .fim { color: #a91120; font-weight: 650; }
+    .botoes-linha button + button { margin-left: 5px; }
+    .virtual[aria-pressed="true"] { background: #ffd5e8; border-color: #a91120; }
+    .filtro { margin-left: 5px; padding: 0 5px; color: #a91120; }
+    small { display: block; color: #62585a; }
+    dialog { width: min(330px, 92vw); border: 1px solid #ddd; border-radius: 5px; }
+    dialog::backdrop { background: #0005; }
+    #opcoes { max-height: 220px; overflow: auto; margin: 8px 0; }
+    .opcao { display: flex; align-items: start; gap: 8px; margin: 4px 0; }
+      .transferencia { display: inline-flex; align-items: center; gap: 5px; margin-right: 7px; }
+    .alca-produto { padding: 3px 7px; border: 1px solid #a99ca0; border-radius: 4px; cursor: grab; }
+    .alca-produto:active { cursor: grabbing; }
+    .destinos-maquinas {
+      position: fixed; inset: auto 12px 12px; z-index: 10;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      padding: 10px; border: 1px solid #a91120; border-radius: 6px; background: white;
+      box-shadow: 0 3px 12px #241f202e;
+    }
+    .alvo-maquina { padding: 8px; border: 1px dashed #a91120; border-radius: 4px; color: #a91120; }
+    .sobre-destino { background: #fff1f3; outline: 2px solid #a91120; }
+    .abas-area { display: flex; gap: 8px; margin: 12px 0; }
+    .abas-area a { padding: 6px 14px; border: 1px solid #a91120; border-radius: 4px; color: #a91120; text-decoration: none; }
+    .abas-area a[aria-current="page"] { background: #a91120; color: white; }
+    .login-area { max-width: 400px; margin: 9vh auto 0; padding: 24px; }
+    .login-area form { display: grid; gap: 12px; margin-top: 16px; }
+    .login-area a { color: #a91120; }
+    .campo-op { width: 13ch; font-variant-numeric: tabular-nums; }
+    .reuniao-com-notificacoes { position: relative; }
+    .reuniao-notificacoes {
+      position: absolute; top: -8px; right: -8px;
+      min-width: 19px; height: 19px; padding: 0 4px; box-sizing: border-box;
+      border-radius: 999px; background: #c41225; color: #fff; border: 1px solid white;
+      text-align: center; font: 700 11px/17px system-ui, sans-serif;
+    }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+  <link rel="stylesheet" href="responsivo.css?v=horarios-producao">
+  <script src="otif.js?v=horarios-producao"></script>
+</head>
+
+<body>
+<main id="entrada">
+  <section class="painel login-area" aria-labelledby="titulo-entrada">
+    <h1 id="titulo-entrada">Mapa de Produção</h1>
+    <form id="login-nuvem">
+      <label>E-mail
+        <input type="email" name="email" autocomplete="username" required>
+      </label>
+      <label>Senha
+        <input type="password" name="senha" autocomplete="current-password" required>
+      </label>
+      <button type="submit" class="primario" disabled>Entrar</button>
+    </form>
+    <p id="retorno-login" role="status">Verificando sessão…</p>
+    <a id="consulta-publica" href="publico.html">Consultar programação sem login</a>
+  </section>
+</main>
+<main id="mapa-admin" hidden>
+  <h1>Mapa de Produção</h1>
+  <nav class="abas-area" aria-label="Áreas de produção">
+    <a href="?area=injetoras" id="aba-injetoras">Injetoras</a>
+    <a href="?area=sopro" id="aba-sopro">Sopro</a>
+    <a href="reuniao.html" id="aba-reuniao">Reunião</a>
+    <a href="?visao=otif" id="aba-otif">Prazos das OPs</a>
+    <a href="?visao=simulacao" id="aba-simulacao">Simulação</a>
+  </nav>
+  <div id="programacao-area">
+    <p>Produção de segunda a sábado. Turnos de 06:00 a 14:00 e de 14:00 a 22:00.</p>
+    <p id="regras-area">Pausas de 10:00 a 10:40 e de 17:00 a 17:40. Setup de 30 minutos por OP e acréscimo de 15% no tempo de produção.</p>
+
+    <form id="cadastro" class="painel">
+      <h2>Adicionar produto</h2>
+
+      <div class="campos">
+        <label>Máquina <select name="maquina" id="maquinas"></select></label>
+        <label>OP <input name="op" inputmode="numeric" placeholder="Ex.: 56958"></label>
+        <label>Código <input name="codigo" aria-describedby="retorno-material" required></label>
+        <label class="descricao">Descrição <input name="descricao" required></label>
+        <label>Quantidade <input name="qtd" type="number" min="0" max="10000000" step="any" required></label>
+        <label>Peças/h <input name="taxa" type="number" min="0.01" step="any" required></label>
+        <label>Status <input name="status"></label>
+      </div>
+      <small id="retorno-material" role="status" hidden></small>
+
+      <div class="acoes">
+        <button class="primario" type="submit">Adicionar produto</button>
+
+        <label class="botao primario arquivo" id="area-importar">Importar Excel
+          <input id="arquivo" type="file" accept=".xlsx">
+        </label>
+
+        <button class="primario" id="exportar" type="button">Exportar Excel</button>
+        <span id="mensagem" role="status"></span>
+      </div>
+    </form>
+
+    <div id="importacao" class="painel" hidden>
+      <strong id="contagem"></strong>
+      <p>Confirme para substituir as filas da aba aberta pelos produtos da planilha.</p>
+      <button class="primario" id="confirmar" type="button">Confirmar importação</button>
+      <button id="cancelar" type="button">Cancelar</button>
+    </div>
+
+    <div id="download" class="painel" hidden>
+      <a class="botao primario" id="baixar" download="MAPA DE PRODUÇÃO.xlsx">Baixar planilha .xlsx</a>
+    </div>
+
+    <div id="mapa"></div>
+  </div>
+  <section id="previsao-otif" aria-labelledby="titulo-otif" hidden></section>
+  <div id="destinos-maquinas" class="destinos-maquinas" hidden>
+    <strong>Solte na injetora de destino</strong>
+  </div>
+
+  <dialog id="filtro">
+    <strong id="titulo-filtro"></strong>
+    <p>
+      <input id="busca" type="search" placeholder="Buscar valores" aria-label="Buscar valores">
+    </p>
+    <label class="opcao"><input id="todos" type="checkbox"> Selecionar todos</label>
+    <div id="opcoes"></div>
+
+    <div class="acoes">
+      <button class="primario" id="aplicar-filtro" type="button">Aplicar</button>
+      <button id="limpar-filtro" type="button">Limpar filtro</button>
+      <button id="cancelar-filtro" type="button">Cancelar</button>
+    </div>
+  </dialog>
+</main>
+
+<script>
+"use strict";
+
+const $ = seletor => document.querySelector(seletor);
+const parametros = new URLSearchParams(location.search);
+const ehSopro = parametros.get("area") === "sopro";
+const areaAtual = ehSopro ? "sopro" : "injetoras";
+const nomeArea = ehSopro ? "Sopro" : "Injetoras";
+const modoOtif = parametros.get("visao") === "otif";
+const modoSimulacao = parametros.get("visao") === "simulacao";
+$("#aba-simulacao").href = "?area=" + areaAtual + "&visao=simulacao";
+if (modoSimulacao) {
+  $("#exportar").hidden = true;
+  $("#importacao p").textContent = "Confirme para substituir as filas do rascunho pelos produtos da planilha.";
+}
+const abaOtif = document.querySelector("#aba-otif");
+abaOtif.href = "?area=" + areaAtual + "&visao=otif";
+if (modoOtif) document.querySelector("#programacao-area").hidden = true;
+const nomeMaquina = i => (ehSopro ? "SOPRO " : "INJETORA ") + (i + 1);
+const abaAtual = modoSimulacao ? "simulacao" : modoOtif ? "otif" : areaAtual;
+$("#aba-" + abaAtual).setAttribute("aria-current", "page");
+document.title += (modoSimulacao ? " — Simulação de " : " — ") + nomeArea;
+const maquinas = Array.from({length: ehSopro ? 4 : 5}, (_, i) => nomeMaquina(i));
+if (ehSopro) {
+  $("#regras-area").textContent = "Turnos contínuos, sem pausas. Setup de 60 minutos por OP e acréscimo de 15% no tempo de produção.";
+  document.querySelector("[name=status]").parentElement.hidden = true;
+}
+
+const colunas = ["Máquina", "OP", "Código", "Descrição", "Qtd.", "Peças/h", ehSopro ? "Status de produção" : "Status", "Início", "Fim"];
+const filtros = maquinas.map(() => new Map());
+const chaveProgramacao = ehSopro ? "mapa-producao-sopro-v1" : "mapa-producao-html-v2";
+let chave = modoSimulacao ? null : chaveProgramacao;
+let revisaoBaseSimulacao;
+const DIA = 86400;
+
+// Horários em minutos a partir da meia-noite.
+
+const NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+const filasVazias = () => maquinas.map(() => ({inicio: "", itens: []}));
+let filas = filasVazias();
+let modelo = "";
+let prazosOP = new Map();
+const dadosLocais = () => ({filas, modelo, prazosOP: Object.fromEntries(prazosOP)});
+let resultadoOtif;
+const painelOtif = $("#previsao-otif");
+const quadroOtif = modoOtif ? prazosDasOps.iniciar(painelOtif, areaAtual, mostrarData, () => salvar()) : null;
+painelOtif.hidden = !modoOtif;
+let importacao;
+let urlDownload;
+
+function aplicarDados(dados) {
+  filas = dados?.filas ?? filasVazias();
+  modelo = dados?.modelo || "";
+  prazosOP = prazosDasOps.lerPrazos(dados?.prazosOP);
+  filtros.forEach(filtro => filtro.clear());
+}
+
+function lerCopiaLocal(identificador) {
+  try {
+    const dados = JSON.parse(localStorage.getItem(identificador));
+    if (Array.isArray(dados?.filas) && dados.filas.length === maquinas.length) return dados;
+  } catch {
+    // A página também pode ser usada sem armazenamento local.
+  }
+  return undefined;
+}
+
+if (!modoSimulacao) aplicarDados(lerCopiaLocal(chaveProgramacao));
+
+function elemento(tag, pai, texto = "", classe = "") {
+  const el = document.createElement(tag);
+  el.textContent = texto;
+  el.className = classe;
+  pai.append(el);
+  return el;
+}
+
+function botao(pai, texto, acao, classe = "") {
+  const el = elemento("button", pai, texto, classe);
+  el.type = "button";
+  el.onclick = acao;
+  return el;
+}
+
+function invalidarDownload() {
+  $("#download").hidden = true;
+  $("#baixar").removeAttribute("href");
+  if (urlDownload) URL.revokeObjectURL(urlDownload);
+  urlDownload = undefined;
+}
+
+function salvar() {
+  invalidarDownload();
+  if (!chave) return;
+  try {
+    const dados = dadosLocais();
+    if (modoSimulacao) dados.revisaoBase = revisaoBaseSimulacao;
+    localStorage.setItem(chave, JSON.stringify(dados));
+  } catch {
+    $("#mensagem").textContent = modoSimulacao
+      ? "O navegador não conseguiu guardar o rascunho. Mantenha esta aba aberta para conservar as alterações."
+      : "O navegador não salvou as alterações localmente. Exporte antes de fechar.";
+  }
+}
+
+function formatarOP(valor) {
+  const texto = String(valor ?? "").trim();
+  const numero = texto.match(/^(?:OP-)?(\d{1,5}|0\d{5})$/i)?.[1];
+  return numero ? "OP-" + numero.padStart(6, "0") : texto;
+}
+
+function normalizar(texto) {
+  return texto.normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toUpperCase();
+}
+
+function statusProduto(item, sopro = ehSopro) {
+  if (sopro) return statusSopro({...item, ...apontamentosExcel.get(item.idProducao)});
+  const status = item.status || "";
+  const originalVirtual = normalizar(status) === "VIRTUAL";
+  if (item.virtual ?? originalVirtual) return "VIRTUAL";
+  return originalVirtual ? "" : status;
+}
+
+function mostrarData(segundos) {
+  if (!Number.isFinite(segundos)) return "";
+  const data = new Date(segundos * 1000);
+  if (!Number.isFinite(data.getTime())) return "";
+
+  const iso = data.toISOString();
+  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)} ${iso.slice(11, 16)}`;
+}
+
+function lerData(texto) {
+  const partes = texto.match(/^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})$/);
+  if (!partes || Number(partes[3]) < 1900) return NaN;
+
+  const [, d, m, a, h, min] = partes;
+  const segundos = Date.parse(`${a}-${m}-${d}T${h}:${min}:00Z`) / 1000;
+  return mostrarData(segundos) === texto ? segundos : NaN;
+}
+
+function janela(instante, janelas) {
+  let base = Math.floor(instante / DIA) * DIA;
+
+  while (true) {
+    const domingo = new Date(base * 1000).getUTCDay() === 0;
+
+    if (!domingo) {
+      for (const [inicio, fim] of janelas) {
+        const fimTurno = base + fim * 60;
+        if (instante < fimTurno) {
+          return [Math.max(instante, base + inicio * 60), fimTurno];
+        }
+      }
+    }
+
+    base += DIA;
+  }
+}
+
+function somarTrabalho(instante, segundos, janelas, segundosSemana) {
+  while (true) {
+    const [inicio, fim] = janela(instante, janelas);
+    const disponivel = fim - inicio;
+    if (segundos <= disponivel) return inicio + segundos;
+
+    segundos -= disponivel;
+    instante = fim;
+
+    // Cada semana completa tem seis dias produtivos.
+    if (fim % DIA === 22 * 3600 && segundos > segundosSemana) {
+      const semanas = Math.ceil(segundos / segundosSemana) - 1;
+      instante += semanas * 7 * DIA;
+      segundos -= semanas * segundosSemana;
+    }
+  }
+}
+
+function programar(fila, sopro = ehSopro) {
+  const janelas = sopro ? [[360, 1320]] : [[360, 600], [640, 840], [840, 1020], [1060, 1320]];
+  const segundosSemana = 6 * janelas.reduce((total, [a, b]) => total + b - a, 0) * 60;
+  let cursor = Date.parse(fila.inicio + "Z") / 1000;
+  let opAnterior = "";
+
+  return fila.itens.map((item, i) => {
+    if (Number.isFinite(item.inicioManual)) {
+      cursor = i > 0 && Number.isFinite(cursor)
+        ? Math.max(cursor, item.inicioManual)
+        : item.inicioManual;
+    }
+
+    if (!Number.isFinite(cursor)) return {};
+
+    const inicio = janela(cursor, janelas)[0];
+    const op = formatarOP(item.op);
+    const setup = op && op === opAnterior ? 0 : (sopro ? 3600 : 1800);
+    const producao = item.qtd / item.taxa * 3600 * 1.15;
+    if (!Number.isFinite(producao) || producao < 0) return {};
+    const fim = somarTrabalho(inicio, setup + producao, janelas, segundosSemana);
+
+    cursor = fim;
+    opAnterior = op;
+    return {inicio, fim};
+  });
+}
+
+function confirmarComEnter(campo) {
+  campo.addEventListener("keydown", evento => {
+    if (evento.key === "Enter") {
+      evento.preventDefault();
+      campo.blur();
+    }
+  });
+}
+
+function entradaNumerica(pai, valor, minimo, maximo, passo, nome) {
+  const el = elemento("input", pai, "", "numero");
+  el.type = "number";
+  el.min = String(minimo);
+  if (maximo !== undefined) el.max = String(maximo);
+  el.step = passo;
+  el.required = true;
+  el.value = valor;
+  el.setAttribute("aria-label", nome);
+  confirmarComEnter(el);
+  return el;
+}
+
+function abrirFiltro(m, coluna, valores, atualizar) {
+  const ativos = filtros[m];
+  const opcoes = [...new Set(valores)].sort((a, b) =>
+    a.localeCompare(b, "pt-BR", {numeric: true})
+  );
+  const marcados = new Set(ativos.get(coluna) ?? opcoes);
+  const busca = $("#busca");
+  const todos = $("#todos");
+  const lista = $("#opcoes");
+  let resultados = opcoes;
+
+  busca.value = "";
+  $("#titulo-filtro").textContent = "Filtrar " + colunas[coluna];
+
+  function atualizarTodos() {
+    const quantidade = resultados.filter(valor => marcados.has(valor)).length;
+    todos.checked = quantidade > 0 && quantidade === resultados.length;
+    todos.indeterminate = quantidade > 0 && quantidade < resultados.length;
+    todos.disabled = !resultados.length;
+  }
+
+  function listar() {
+    const termo = normalizar(busca.value);
+    resultados = opcoes.filter(valor => normalizar(valor).includes(termo));
+    lista.replaceChildren();
+
+    for (const valor of resultados) {
+      const rotulo = elemento("label", lista, "", "opcao");
+      const caixa = elemento("input", rotulo);
+      caixa.type = "checkbox";
+      caixa.checked = marcados.has(valor);
+      rotulo.append(valor === "—" ? "(Em branco)" : valor);
+      caixa.onchange = () => {
+        if (caixa.checked) marcados.add(valor);
+        else marcados.delete(valor);
+        atualizarTodos();
+      };
+    }
+
+    if (!resultados.length) elemento("p", lista, "Nenhum valor encontrado.");
+    atualizarTodos();
+  }
+
+  busca.oninput = listar;
+  todos.onchange = () => {
+    for (const valor of resultados) {
+      if (todos.checked) marcados.add(valor);
+      else marcados.delete(valor);
+    }
+    listar();
+  };
+
+  $("#aplicar-filtro").onclick = () => {
+    const selecao = resultados.filter(valor => marcados.has(valor));
+    if (selecao.length === opcoes.length) ativos.delete(coluna);
+    else ativos.set(coluna, new Set(selecao));
+    $("#filtro").close();
+    atualizar();
+  };
+
+  $("#limpar-filtro").onclick = () => {
+    ativos.delete(coluna);
+    $("#filtro").close();
+    atualizar();
+  };
+
+  $("#cancelar-filtro").onclick = () => $("#filtro").close();
+  listar();
+  $("#filtro").showModal();
+  busca.focus();
+}
+
+const barraDestino = $("#destinos-maquinas");
+let arraste;
+
+function encerrarArraste() {
+  arraste = undefined;
+  barraDestino.hidden = true;
+  document.querySelectorAll(".sobre-destino").forEach(alvo => {
+    alvo.classList.remove("sobre-destino");
+  });
+}
+
+function moverProduto(origem, destino, item) {
+  if (origem === destino || !filas[destino]) return;
+  const i = filas[origem].itens.indexOf(item);
+  if (i < 0) return;
+
+  filas[origem].itens.splice(i, 1);
+  filas[destino].itens.push(item);
+  encerrarArraste();
+  $("#mensagem").textContent = "Produto movido para o fim da fila da " + maquinas[destino] + ".";
+  salvar();
+  renderizar();
+}
+
+function aceitarProduto(alvo, destino) {
+  alvo.addEventListener("dragover", evento => {
+    if (!arraste || arraste.origem === destino) return;
+    evento.preventDefault();
+    evento.dataTransfer.dropEffect = "move";
+    alvo.classList.add("sobre-destino");
+  });
+  alvo.addEventListener("dragleave", evento => {
+    if (!alvo.contains(evento.relatedTarget)) alvo.classList.remove("sobre-destino");
+  });
+  alvo.addEventListener("drop", evento => {
+    if (!arraste || arraste.origem === destino) return;
+    evento.preventDefault();
+    const {origem, item} = arraste;
+    moverProduto(origem, destino, item);
+  });
+}
+
+const alvosMaquinas = maquinas.map((nome, i) => {
+  const alvo = elemento("span", barraDestino, nome, "alvo-maquina");
+  aceitarProduto(alvo, i);
+  return alvo;
+});
+
+function adicionarTransferencia(acoes, origem, item) {
+  const controle = elemento("span", acoes, "", "transferencia");
+  const alca = elemento("span", controle, "⠿", "alca-produto");
+  alca.draggable = true;
+  alca.title = "Arraste este produto para outra injetora";
+  alca.setAttribute("aria-hidden", "true");
+
+  alca.addEventListener("dragstart", evento => {
+    arraste = {origem, item};
+    evento.dataTransfer.effectAllowed = "move";
+    evento.dataTransfer.setData("application/x-mapa-produto", "produto");
+    alvosMaquinas.forEach((alvo, i) => { alvo.hidden = i === origem; });
+    barraDestino.hidden = false;
+  });
+  alca.addEventListener("dragend", encerrarArraste);
+
+  const destino = elemento("select", controle);
+  destino.setAttribute("aria-label", "Mover " + item.descricao + " para outra máquina");
+  const inicial = elemento("option", destino, "Mover para…");
+  inicial.value = "";
+  maquinas.forEach((nome, i) => {
+    if (i !== origem) elemento("option", destino, nome).value = i;
+  });
+  destino.onchange = () => {
+    if (destino.value !== "") moverProduto(origem, Number(destino.value), item);
+  };
+}
+
+function renderizar() {
+  if (quadroOtif) {
+    if (resultadoOtif) {
+      quadroOtif.apresentar(
+        prazosDasOps.agrupar(filas, formatarOP, resultadoOtif.conclusoes, programar, resultadoOtif.inicios),
+        prazosOP,
+        resultadoOtif.agora
+      );
+    }
+    return;
+  }
+  encerrarArraste();
+  const mapa = $("#mapa");
+  mapa.replaceChildren();
+
+  filas.forEach((fila, m) => {
+    const secao = elemento("section", mapa);
+    const cabecalho = elemento("div", secao, "", "cabecalho");
+    elemento("h2", cabecalho, maquinas[m]);
+    aceitarProduto(cabecalho, m);
+
+    const rotuloInicio = elemento("label", cabecalho, "Início da produção");
+    const inicioMaquina = elemento("input", rotuloInicio);
+    inicioMaquina.type = "datetime-local";
+    inicioMaquina.step = "1";
+    inicioMaquina.value = fila.inicio;
+    inicioMaquina.onchange = () => {
+      fila.inicio = inicioMaquina.value;
+      salvar();
+      atualizar();
+    };
+
+    const confirmacao = elemento("div", secao, "", "painel");
+    confirmacao.hidden = true;
+    elemento("p", confirmacao, `Remover todos os itens da ${maquinas[m]}?`);
+
+    botao(confirmacao, "Confirmar limpeza", () => {
+      fila.itens.length = 0;
+      filtros[m].clear();
+      salvar();
+      renderizar();
+    }, "primario");
+
+    botao(confirmacao, "Cancelar", () => {
+      confirmacao.hidden = true;
+    });
+
+    const limpar = botao(cabecalho, "Limpar máquina", () => {
+      confirmacao.hidden = !confirmacao.hidden;
+    });
+    limpar.disabled = !fila.itens.length;
+
+    elemento("p", secao, "Deslize a tabela para ver todas as colunas.", "dica-tabela");
+    const quadro = elemento("div", secao, "", "tabela");
+    quadro.tabIndex = 0;
+    quadro.setAttribute("role", "region");
+    quadro.setAttribute("aria-label", "Fila da " + maquinas[m]);
+    const tabela = elemento("table", quadro);
+    const cabTabela = tabela.createTHead().insertRow();
+    const corpo = tabela.createTBody();
+    const resumo = elemento("p", secao);
+    resumo.setAttribute("role", "status");
+
+    let valores = [];
+    const botoesFiltro = colunas.map((nome, c) => {
+      const th = elemento("th", cabTabela, nome);
+      th.scope = "col";
+
+      const filtro = botao(th, "▾", () => {
+        abrirFiltro(m, c, valores.map(linha => linha[c]), atualizar);
+      }, "filtro");
+      filtro.setAttribute("aria-label", "Filtrar " + nome);
+
+      return filtro;
+    });
+
+    elemento("th", cabTabela, "Posição").scope = "col";
+    elemento("th", cabTabela, "Ações").scope = "col";
+
+    const linhas = fila.itens.map((item, i) => {
+      const linha = corpo.insertRow();
+
+      elemento("td", linha, maquinas[m]);
+
+      const op = elemento("input", elemento("td", linha), "", "campo-op");
+      op.type = "text";
+      op.value = formatarOP(item.op);
+      op.placeholder = "OP";
+      op.setAttribute("aria-label", "OP de " + item.descricao);
+      confirmarComEnter(op);
+      op.onchange = () => {
+        const valor = formatarOP(op.value);
+        op.value = valor;
+        if (valor === String(item.op ?? "")) return;
+        item.op = valor;
+        salvar();
+        atualizar();
+      };
+
+      for (const valor of [item.codigo, item.descricao]) {
+        elemento("td", linha, valor || "—");
+      }
+
+      const qtd = entradaNumerica(
+        elemento("td", linha), item.qtd, 0, Math.max(10000000, item.qtd),
+        "any", "Quantidade de " + item.descricao
+      );
+
+      const taxa = entradaNumerica(
+        elemento("td", linha), item.taxa, 0.01,
+        undefined, "any", "Peças por hora de " + item.descricao
+      );
+
+      qtd.onchange = () => {
+        if (!qtd.reportValidity()) return;
+        item.qtd = qtd.valueAsNumber;
+        salvar();
+        atualizar();
+      };
+
+      taxa.onchange = () => {
+        if (!taxa.reportValidity()) return;
+        item.taxa = taxa.valueAsNumber;
+        salvar();
+        atualizar();
+      };
+
+      const status = elemento("td", linha);
+      if (ehSopro && item.idProducao) status.dataset.statusProduto = item.idProducao;
+      const celulaInicio = elemento("td", linha);
+      const inicio = elemento("input", celulaInicio, "", "inicio");
+      inicio.placeholder = "DD/MM/AAAA HH:MM";
+      inicio.setAttribute("aria-label", "Início de " + item.descricao);
+      confirmarComEnter(inicio);
+
+      const ajuste = elemento("small", celulaInicio);
+      const fim = elemento("td", linha, "", "fim");
+
+      inicio.oninput = () => inicio.setCustomValidity("");
+      inicio.onchange = () => {
+        const texto = inicio.value.trim();
+        const segundos = texto ? lerData(texto) : undefined;
+
+        if (Number.isNaN(segundos)) {
+          inicio.setCustomValidity("Use uma data válida no formato DD/MM/AAAA HH:MM.");
+          inicio.reportValidity();
+          return;
+        }
+
+        if (segundos === undefined) delete item.inicioManual;
+        else item.inicioManual = segundos;
+
+        salvar();
+        atualizar();
+      };
+
+      const posicao = entradaNumerica(
+        elemento("td", linha), i + 1, 1, fila.itens.length,
+        "1", "Posição na fila de " + item.descricao
+      );
+
+      posicao.onchange = () => {
+        if (!posicao.reportValidity()) return;
+        const origem = linha.sectionRowIndex;
+        const destino = posicao.valueAsNumber - 1;
+        if (origem === destino) return;
+
+        fila.itens.splice(origem, 1);
+        fila.itens.splice(destino, 0, item);
+
+        const [registro] = linhas.splice(origem, 1);
+        linhas.splice(destino, 0, registro);
+        corpo.insertBefore(linha, linhas[destino + 1]?.linha ?? null);
+
+        linhas.forEach((registro, indice) => {
+          registro.posicao.value = indice + 1;
+        });
+
+        salvar();
+        atualizar();
+      };
+
+      const acoes = elemento("td", linha, "", "botoes-linha");
+      adicionarTransferencia(acoes, m, item);
+      let virtual;
+      if (!ehSopro) {
+        virtual = botao(acoes, "Virtual", () => {
+          item.virtual = statusProduto(item) !== "VIRTUAL";
+          salvar();
+          atualizar();
+        }, "virtual");
+        virtual.setAttribute("aria-label", "Virtual para " + item.descricao);
+      }
+
+      botao(acoes, "Remover", () => {
+        fila.itens.splice(linha.sectionRowIndex, 1);
+        salvar();
+        renderizar();
+      });
+
+      return {item, linha, status, virtual, inicio, ajuste, fim, posicao};
+    });
+
+    function atualizar() {
+      const agenda = programar(fila);
+      let visiveis = 0;
+
+      valores = linhas.map(({item, status, virtual, inicio, ajuste, fim}, i) => {
+        const efetivo = mostrarData(agenda[i].inicio);
+        const manual = mostrarData(item.inicioManual);
+        const situacao = statusProduto(item);
+
+        inicio.value = manual || efetivo;
+        ajuste.textContent = manual && manual !== efetivo ? "Efetivo: " + efetivo : "";
+        fim.textContent = mostrarData(agenda[i].fim) || "—";
+        status.textContent = situacao || "—";
+        virtual?.setAttribute("aria-pressed", String(situacao === "VIRTUAL"));
+
+        return [
+          maquinas[m], formatarOP(item.op) || "—", item.codigo, item.descricao,
+          String(item.qtd), String(item.taxa), situacao || "—",
+          efetivo || "—", fim.textContent
+        ];
+      });
+
+      linhas.forEach(({linha}, i) => {
+        linha.hidden = [...filtros[m]].some(([coluna, selecao]) =>
+          !selecao.has(valores[i][coluna])
+        );
+        if (!linha.hidden) visiveis++;
+      });
+
+      botoesFiltro.forEach((el, i) => {
+        el.textContent = filtros[m].has(i) ? "●" : "▾";
+      });
+
+      const ultimoFim = mostrarData(agenda.at(-1)?.fim);
+      resumo.textContent = `${visiveis} de ${fila.itens.length} itens visíveis.` +
+        (ultimoFim ? " Último término: " + ultimoFim : "");
+    }
+
+    atualizar();
+  });
+}
+
+const cadastro = $("#cadastro");
+
+maquinas.forEach((nome, i) => {
+  elemento("option", $("#maquinas"), nome).value = i;
+});
+
+cadastro.elements.op.onblur = () => {
+  cadastro.elements.op.value = formatarOP(cadastro.elements.op.value);
+};
+
+cadastro.onsubmit = evento => {
+  evento.preventDefault();
+
+  const dados = new FormData(cadastro);
+  const m = Number(dados.get("maquina"));
+  const codigo = dados.get("codigo").trim();
+  const descricao = dados.get("descricao").trim();
+
+  if (!codigo || !descricao) {
+    $("#mensagem").textContent = "Preencha o código e a descrição.";
+    return;
+  }
+
+  filas[m].itens.push({
+    op: formatarOP(dados.get("op")),
+    codigo,
+    descricao,
+    qtd: Number(dados.get("qtd")),
+    taxa: Number(dados.get("taxa")),
+    status: ehSopro ? "" : dados.get("status").trim()
+  });
+
+  cadastro.reset();
+  cadastro.elements.maquina.value = m;
+  $("#mensagem").textContent = "Produto adicionado.";
+  salvar();
+  renderizar();
+};
+
+function abrirXlsx(bytes) {
+  if (!window.fflate) {
+    throw new Error("A biblioteca de Excel não carregou. Verifique a conexão e recarregue a página.");
+  }
+
+  let tamanho = 0;
+  return fflate.unzipSync(bytes, {
+    filter({originalSize}) {
+      tamanho += originalSize;
+      if (tamanho > 40 * 1024 * 1024) throw new Error("A planilha é grande demais.");
+      return true;
+    }
+  });
+}
+
+function lerXML(bytes) {
+  if (!bytes) throw new Error("A estrutura da planilha original não foi encontrada.");
+  const doc = new DOMParser().parseFromString(fflate.strFromU8(bytes), "application/xml");
+  if (doc.documentElement.localName === "parsererror") {
+    throw new Error("O arquivo Excel está danificado.");
+  }
+  return doc;
+}
+
+function tags(no, nome) {
+  return [...no.getElementsByTagNameNS(NS, nome)];
+}
+
+function textoCelula(celula) {
+  return tags(celula, "t")
+    .filter(t => t.parentElement.localName !== "rPh")
+    .map(t => t.textContent)
+    .join("");
+}
+
+function lerLinhas(arquivos, folha) {
+  const strings = arquivos["xl/sharedStrings.xml"]
+    ? tags(lerXML(arquivos["xl/sharedStrings.xml"]), "si").map(textoCelula)
+    : [];
+
+  return tags(folha, "row").map(linha => {
+    const valores = Array(9).fill("");
+
+    for (const celula of tags(linha, "c")) {
+      const coluna = celula.getAttribute("r")?.match(/^([A-I])\d+$/)?.[1];
+      if (!coluna) continue;
+
+      const tipo = celula.getAttribute("t");
+      let valor = tags(celula, "v")[0]?.textContent ?? "";
+
+      if (tipo === "s") valor = valor ? strings[Number(valor)] ?? "" : "";
+      if (tipo === "inlineStr") valor = textoCelula(celula);
+      if (tipo === "e") valor = "";
+
+      valores[coluna.charCodeAt(0) - 65] = valor.trim();
+    }
+
+    return {linha, numero: Number(linha.getAttribute("r")), valores};
+  });
+}
+
+function ehCabecalho(valores) {
+  return normalizar(valores[2]) === "CODIGO" &&
+    normalizar(valores[3]) === "DESCRICAO";
+}
+
+function usaData1904(arquivos) {
+  const livro = lerXML(arquivos["xl/workbook.xml"]);
+  return ["1", "true"].includes(tags(livro, "workbookPr")[0]?.getAttribute("date1904"));
+}
+
+function dataDoExcel(valor, data1904) {
+  const numero = Number(valor);
+  let segundos;
+
+  if (Number.isFinite(numero)) {
+    const origem = data1904 ? 24107 : numero < 60 ? 25568 : 25569;
+    segundos = Math.round((numero - origem) * DIA);
+  } else {
+    segundos = lerData(valor);
+    if (!Number.isFinite(segundos)) {
+      const iso = valor.replace(" ", "T");
+      segundos = Date.parse(iso.endsWith("Z") ? iso : iso + "Z") / 1000;
+    }
+  }
+
+  const data = new Date(segundos * 1000);
+  const ano = data.getUTCFullYear();
+  return ano >= 1900 && ano <= 9999 ? data.toISOString().slice(0, 19) : "";
+}
+
+function localizarAba(arquivos) {
+  const livro = lerXML(arquivos["xl/workbook.xml"]);
+  const abas = tags(livro, "sheet");
+  const desejada = ehSopro ? "SOPRO" : "INJETORA";
+  const nomes = ehSopro ? ["SOPRO"] : ["INJETORA", "INJETORAS", "OTIMIZADOR+VIRTUAL"];
+  const aba = abas.find(s => nomes.includes(normalizar(s.getAttribute("name")))) ??
+    (abas.length === 1 ? abas[0] : undefined);
+
+  if (!aba) throw new Error("A aba " + desejada + " não foi encontrada no arquivo.");
+  const vinculo = aba.getAttributeNS(
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id"
+  );
+  const relacoes = lerXML(arquivos["xl/_rels/workbook.xml.rels"]);
+  const relacao = [...relacoes.getElementsByTagNameNS("*", "Relationship")]
+    .find(r => r.getAttribute("Id") === vinculo && r.getAttribute("Type").endsWith("/worksheet"));
+  if (!relacao || relacao.getAttribute("TargetMode") === "External") {
+    throw new Error("A aba " + desejada + " não pôde ser aberta.");
+  }
+  const caminho = new URL(relacao.getAttribute("Target"), "https://xlsx.invalid/xl/workbook.xml").pathname.slice(1);
+  return lerXML(arquivos[caminho]);
+}
+
+async function importar(arquivo) {
+  const campo = $("#arquivo");
+  if (!arquivo || campo.disabled) return;
+
+  importacao = undefined;
+  $("#importacao").hidden = true;
+  campo.disabled = true;
+  $("#mensagem").textContent = "Lendo a planilha…";
+
+  try {
+    if (!/\.xlsx$/i.test(arquivo.name) || arquivo.size > 10 * 1024 * 1024) {
+      throw new Error("Selecione um arquivo .xlsx de até 10 MB.");
+    }
+
+    const bytes = new Uint8Array(await arquivo.arrayBuffer());
+    const arquivos = abrirXlsx(bytes);
+    const data1904 = usaData1904(arquivos);
+    const novas = maquinas.map(() => ({inicio: "", itens: []}));
+    let secao = -1;
+    let encontrouCabecalho = false;
+    let total = 0;
+
+    for (const {numero, valores} of lerLinhas(arquivos, localizarAba(arquivos))) {
+      const [maquina, op, codigo, descricao, qtd, taxa, status, inicio] = valores;
+
+      if (ehCabecalho(valores)) {
+        encontrouCabecalho = true;
+        const nome = normalizar(maquina);
+        const numeroDaSecao = nome.match(/^(?:INJETORA|SOPRO)\s*([1-5])$/)?.[1];
+        if (numeroDaSecao) secao = Number(numeroDaSecao) - 1;
+        continue;
+      }
+
+      if (!encontrouCabecalho || !valores.slice(1).some(Boolean)) continue;
+
+      const m = maquina ? maquinas.indexOf(normalizar(maquina).replace(/\s+/g, " ")) : secao;
+      const quantidade = Number(qtd.replace(",", "."));
+      const pecasHora = Number(taxa.replace(",", "."));
+
+      if (m < 0 || m >= maquinas.length || !codigo || !descricao || !qtd ||
+          !Number.isFinite(quantidade) || quantidade < 0 || quantidade > 10000000 ||
+          !Number.isFinite(pecasHora) || pecasHora < 0.01) {
+        throw new Error(`Confira máquina, código, descrição, quantidade e peças/h na linha ${numero}.`);
+      }
+
+      if (inicio && !novas[m].inicio) {
+        novas[m].inicio = dataDoExcel(inicio, data1904);
+        if (!novas[m].inicio) {
+          throw new Error(`Confira a data de início na linha ${numero}.`);
+        }
+      }
+
+      novas[m].itens.push({
+        op, codigo, descricao, qtd: quantidade, taxa: pecasHora,
+        status: ehSopro && normalizar(status) === "VIRTUAL" ? "" : status
+      });
+
+      secao = m;
+      total++;
+      if (total > 5000) throw new Error("Importe até 5.000 produtos por vez.");
+    }
+
+    if (!total) throw new Error("Nenhum produto encontrado no formato do mapa.");
+
+    importacao = {filas: novas, modelo: ""};
+    $("#contagem").textContent = arquivo.name + " · " +
+      novas.map((fila, i) => `${maquinas[i]}: ${fila.itens.length}`).join(" | ");
+
+    $("#mensagem").textContent = "";
+    $("#importacao").hidden = false;
+  } catch (erro) {
+    $("#mensagem").textContent = "Não foi possível importar. " + erro.message;
+  } finally {
+    campo.disabled = false;
+  }
+}
+
+$("#arquivo").onchange = evento => {
+  const arquivo = evento.target.files[0];
+  evento.target.value = "";
+  importar(arquivo);
+};
+
+$("#area-importar").ondragover = evento => evento.preventDefault();
+
+$("#area-importar").ondrop = evento => {
+  evento.preventDefault();
+  importar(evento.dataTransfer.files[0]);
+};
+
+$("#confirmar").onclick = () => {
+  if (!importacao) return;
+  ({filas, modelo} = importacao);
+  importacao = undefined;
+  filtros.forEach(filtro => filtro.clear());
+  $("#importacao").hidden = true;
+  $("#mensagem").textContent = "Planilha importada.";
+  salvar();
+  renderizar();
+};
+
+$("#cancelar").onclick = () => {
+  importacao = undefined;
+  $("#importacao").hidden = true;
+};
+
+const projetoExcel = "https://cpyhnzfoqygcfdbrfqfn.supabase.co";
+const chaveExcel = "sb_publishable_oR5Osoj92IAsGdWE99YqfA_eogvjRyj";
+
+function statusSopro(item) {
+  const situacoes = {pendente: "Pendente", em_producao: "Em produção", produzido: "Produzido", adiado: "Adiado"};
+  if (situacoes[item.situacao]) return situacoes[item.situacao];
+  if (item.produzido) return "Produzido";
+  const nome = String(item.status ?? "").trim().normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+  return {"em producao": "Em produção", produzido: "Produzido", adiado: "Adiado"}[nome] || "Pendente";
+}
+
+async function lerFilasExcel() {
+  const resposta = await fetch(projetoExcel + "/rest/v1/programacao_fabrica?select=filas,filas_sopro", {
+    headers: {apikey: chaveExcel}, cache: "no-store"
+  });
+  if (!resposta.ok) throw new Error("Não foi possível consultar as duas áreas na nuvem.");
+  const [dados] = await resposta.json();
+  return dados ?? {};
+}
+
+function exportarDuasAbas(dados, incluirApontamentosInjetora) {
+  if (!window.XLSX) throw new Error("A biblioteca do Excel não carregou. Atualize a página.");
+  const XLSX = window.XLSX;
+  const livro = XLSX.utils.book_new();
+  const borda = Object.fromEntries(["top", "right", "bottom", "left"].map(lado => [lado, {style: "thin"}]));
+  const fonte = {name: "Aptos Narrow", sz: 11};
+
+  for (const sopro of [false, true]) {
+    const nome = sopro ? "SOPRO" : "INJETORA";
+    const filas = (sopro ? dados.filas_sopro : dados.filas) ?? [];
+    const temProducao = !sopro && incluirApontamentosInjetora;
+    const linhas = [[nome]];
+    const cabecalhos = new Set([0]);
+    const produtos = new Map();
+    const data = segundos => Number.isFinite(segundos) ? Math.round(segundos) / 86400 + 25569 : "";
+
+    for (let m = 0; m < (sopro ? 4 : 5); m++) {
+      const maquina = nome + " " + (m + 1);
+      cabecalhos.add(linhas.length);
+      linhas.push([
+        m === 0 ? "MAQUINA" : maquina, m === 0 ? "OP" : "N° OP",
+        "CÓDIGO", "DESCRIÇÃO", m === 0 ? "QTD" : "QUANTIDADE", "PEÇAS/H",
+        "STATUS", "INICIO", "FIM", ...(temProducao ? ["PRODUÇÃO"] : [])
+      ]);
+      const fila = filas[m];
+      if (!fila) continue;
+      const agenda = programar(fila, sopro);
+      fila.itens.forEach((item, i) => {
+        const status = sopro ? statusSopro(item) : statusProduto(item, false);
+        produtos.set(linhas.length, {item, rosa: !sopro && status === "VIRTUAL"});
+        linhas.push([
+          maquina, formatarOP(item.op), item.codigo, item.descricao, item.qtd, item.taxa,
+          status, data(agenda[i].inicio), data(agenda[i].fim),
+          ...(temProducao ? [statusSopro({...item, status: ""})] : [])
+        ]);
+      });
+    }
+
+    const ultimaColuna = temProducao ? 9 : 8;
+    const folha = XLSX.utils.aoa_to_sheet(linhas);
+    folha["!merges"] = [{s: {r: 0, c: 0}, e: {r: 0, c: ultimaColuna}}];
+    folha["!cols"] = [10.855, 19.426, 13, 65.285, 13, 13, 15, 15.711, 18.426, 15]
+      .slice(0, ultimaColuna + 1).map(width => ({width}));
+    for (let r = 0; r < linhas.length; r++) {
+      const cabecalho = cabecalhos.has(r);
+      const produto = produtos.get(r);
+      const cor = cabecalho ? "000000" : produto?.rosa ? "FF3399" : "FFFFFF";
+      for (let c = 0; c <= ultimaColuna; c++) {
+        const pos = XLSX.utils.encode_cell({r, c});
+        const celula = folha[pos] ||= {t: "s", v: ""};
+        celula.s = {
+          font: {...fonte, bold: r === 0, color: {rgb: cabecalho ? "FFFFFF" : "000000"}},
+          fill: {fgColor: {rgb: cor}},
+          border: borda,
+          alignment: {horizontal: c === 3 && !cabecalho ? "left" : "center"}
+        };
+        if (!cabecalho && (c === 7 || c === 8)) celula.z = "dd/mm/yyyy hh:mm";
+        if (c === 6 && produto?.item.observacao) {
+          celula.c = [{a: "Fábrica", t: produto.item.observacao}];
+        }
+      }
+    }
+    XLSX.utils.book_append_sheet(livro, folha, nome);
+  }
+  return XLSX.write(livro, {bookType: "xlsx", type: "array"});
+}
+
+const apontamentosExcel = new Map();
+function carregarApontamentos(dados) {
+  for (const fila of [...(dados.filas ?? []), ...(dados.filas_sopro ?? [])]) {
+    for (const item of fila.itens) {
+      if (item.idProducao) apontamentosExcel.set(item.idProducao, {
+        situacao: item.situacao, produzido: item.produzido, observacao: item.observacao
+      });
+    }
+  }
+}
+
+function atualizarStatusVisivel() {
+  for (const celula of document.querySelectorAll("[data-status-produto]")) {
+    const fila = filas.find(fila => fila.itens.some(item => item.idProducao === celula.dataset.statusProduto));
+    const item = fila?.itens.find(item => item.idProducao === celula.dataset.statusProduto);
+    if (item) celula.textContent = statusProduto(item);
+  }
+}
+
+if (ehSopro && !modoSimulacao) lerFilasExcel().then(dados => {
+  carregarApontamentos(dados);
+  atualizarStatusVisivel();
+}).catch(() => {});
+
+$("#exportar").onclick = async () => {
+  invalidarDownload();
+  const botaoExportar = $("#exportar");
+  botaoExportar.disabled = true;
+  try {
+    const outraChave = ehSopro ? "mapa-producao-html-v2" : "mapa-producao-sopro-v1";
+    let outroLocal;
+    try { outroLocal = JSON.parse(localStorage.getItem(outraChave))?.filas; } catch {}
+    const remoto = await lerFilasExcel().catch(() => ({}));
+    carregarApontamentos(remoto);
+    const ativas = filas.map(fila => ({
+      ...fila,
+      itens: fila.itens.map(item => ({...item, ...apontamentosExcel.get(item.idProducao)}))
+    }));
+    const dados = ehSopro
+      ? {filas: remoto.filas?.length ? remoto.filas : outroLocal, filas_sopro: ativas}
+      : {filas: ativas, filas_sopro: remoto.filas_sopro?.length ? remoto.filas_sopro : outroLocal};
+    const bytes = exportarDuasAbas(dados, false);
+    urlDownload = URL.createObjectURL(new Blob([bytes], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    }));
+    $("#baixar").href = urlDownload;
+    $("#download").hidden = false;
+    $("#mensagem").textContent = "";
+    $("#baixar").focus();
+  } catch (erro) {
+    $("#mensagem").textContent = "Não foi possível preparar o Excel. " + erro.message;
+  } finally {
+    botaoExportar.disabled = false;
+  }
+};
+
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+function criarNotificacoesReuniao(cliente, link) {
+  const badge = document.createElement("span");
+  badge.className = "reuniao-notificacoes";
+  badge.hidden = true;
+  badge.setAttribute("aria-hidden", "true");
+  link.classList.add("reuniao-com-notificacoes");
+  link.append(badge);
+
+  const chaveMudanca = "mapa-reuniao-mudanca";
+  let usuario;
+  let consulta = 0;
+  let timer;
+  let audio;
+  let ultimoAviso = 0;
+  let somPendente = 0;
+
+  function mostrar(total) {
+    badge.hidden = total === 0;
+    badge.textContent = total ? String(total) : "";
+    link.setAttribute("aria-label", total ? "Reunião, " + total +
+      (total === 1 ? " nota nova" : " notas novas") : "Reunião");
+  }
+
+  function avisar() {
+    if (!usuario || !somPendente || audio?.state !== "running") return;
+    const chaveSom = "mapa-reuniao-som-" + usuario;
+    try { ultimoAviso = Math.max(ultimoAviso, Number(localStorage.getItem(chaveSom)) || 0); } catch {}
+    if (somPendente <= ultimoAviso) return;
+    ultimoAviso = somPendente;
+    somPendente = 0;
+    try { localStorage.setItem(chaveSom, String(ultimoAviso)); } catch {}
+
+    // Dois tons curtos sem depender de um arquivo de áudio.
+    const agora = audio.currentTime;
+    for (const [i, frequencia] of [660, 880].entries()) {
+      const inicio = agora + i * .10;
+      const tom = audio.createOscillator();
+      const volume = audio.createGain();
+      tom.frequency.value = frequencia;
+      volume.gain.setValueAtTime(.001, inicio);
+      volume.gain.exponentialRampToValueAtTime(.12, inicio + .02);
+      volume.gain.exponentialRampToValueAtTime(.001, inicio + .12);
+      tom.connect(volume).connect(audio.destination);
+      tom.start(inicio);
+      tom.stop(inicio + .13);
+    }
+  }
+
+  function desbloquearSom() {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) return;
+    try {
+      audio ||= new Audio();
+      audio.resume().then(avisar).catch(() => {});
+    } catch {}
+  }
+  document.addEventListener("pointerup", desbloquearSom, {passive: true});
+  document.addEventListener("keydown", desbloquearSom);
+
+  async function consultar() {
+    if (!usuario) return;
+    const atual = ++consulta;
+    try {
+      const {data, error} = await cliente.rpc("reuniao_notificacoes");
+      if (atual !== consulta || error || !data) return;
+      const total = Number(data.quantidade) || 0;
+      mostrar(total);
+      somPendente = total ? Date.parse(data.ultima) || 0 : 0;
+      avisar();
+    } catch {
+      // O próximo ciclo tenta de novo se a conexão cair.
+    }
+  }
+
+  function avisarOutrasAbas() {
+    try { localStorage.setItem(chaveMudanca, String(Date.now())); } catch {}
+  }
+
+  async function marcarLidas(ate) {
+    if (!usuario || !ate || document.visibilityState === "hidden") return;
+    const id = usuario;
+    consulta++;
+    try {
+      const {error} = await cliente.rpc("reuniao_marcar_lidas", {p_ate: ate});
+      if (usuario !== id || error) return;
+      avisarOutrasAbas();
+      await consultar();
+    } catch {}
+  }
+
+  function ativar(id) {
+    if (id === usuario) return;
+    consulta++;
+    clearInterval(timer);
+    usuario = id;
+    ultimoAviso = somPendente = 0;
+    mostrar(0);
+    if (!id) return;
+    consultar();
+    timer = setInterval(consultar, 12000);
+  }
+
+  window.addEventListener("focus", consultar);
+  window.addEventListener("storage", evento => {
+    if (evento.key === chaveMudanca) consultar();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") consultar();
+  });
+
+  return {ativar, marcarLidas, avisarOutrasAbas};
+}
+</script>
+<script>
+(() => {
+  "use strict";
+
+  const painel = document.createElement("section");
+  painel.className = "painel";
+  painel.innerHTML = `
+    <h2>${modoSimulacao ? "Simulação de " + nomeArea : "Programação na nuvem"}</h2>
+    ${modoSimulacao ? `
+      <nav class="abas-area" aria-label="Áreas da simulação">
+        <a href="?area=injetoras&visao=simulacao" id="simular-injetoras">Injetoras</a>
+        <a href="?area=sopro&visao=simulacao" id="simular-sopro">Sopro</a>
+      </nav>
+      <p>Rascunho neste navegador. A fábrica recebe as mudanças quando você publica a simulação.</p>
+    ` : ""}
+    <div class="acoes" id="acoes-nuvem" hidden>
+      <button type="button" class="primario" id="salvar-nuvem">${modoSimulacao ? "Publicar simulação" : "Salvar na nuvem"}</button>
+      <button type="button" id="carregar-nuvem">${modoSimulacao ? "Copiar programação publicada" : "Carregar da nuvem"}</button>
+      <button type="button" id="sair-nuvem">Sair</button>
+    </div>
+    <p id="mensagem-nuvem" role="status"></p>
+  `;
+  document.querySelector(modoOtif ? "#previsao-otif" : "#cadastro").before(painel);
+  if (modoSimulacao) painel.querySelector("#simular-" + areaAtual).setAttribute("aria-current", "page");
+
+  const entrada = document.querySelector("#entrada");
+  const editor = document.querySelector("#mapa-admin");
+  const login = entrada.querySelector("#login-nuvem");
+  const retornoLogin = entrada.querySelector("#retorno-login");
+  const consulta = new URL("publico.html", location.href);
+  if (ehSopro) consulta.searchParams.set("area", "sopro");
+  if (modoOtif) consulta.searchParams.set("visao", "otif");
+  entrada.querySelector("#consulta-publica").href = consulta.href;
+  const acoes = painel.querySelector("#acoes-nuvem");
+  const mensagem = painel.querySelector("#mensagem-nuvem");
+  const botaoSalvar = painel.querySelector("#salvar-nuvem");
+  const botaoCarregar = painel.querySelector("#carregar-nuvem");
+  const botaoSair = painel.querySelector("#sair-nuvem");
+  const botaoEntrar = login.querySelector("button");
+
+  if (!window.supabase) {
+    retornoLogin.textContent = "O login não carregou. Recarregue a página.";
+    botaoEntrar.disabled = true;
+    return;
+  }
+
+  const cliente = window.supabase.createClient(
+    "https://cpyhnzfoqygcfdbrfqfn.supabase.co",
+    "sb_publishable_oR5Osoj92IAsGdWE99YqfA_eogvjRyj"
+  );
+
+  const notificacoes = criarNotificacoesReuniao(cliente, document.querySelector("#aba-reuniao"));
+
+  let sessao;
+
+  const campoCodigo = cadastro.elements.codigo;
+  const campoDescricao = cadastro.elements.descricao;
+  const retornoMaterial = document.querySelector("#retorno-material");
+  const descricoes = new Map();
+  let codigoDaDescricao;
+  let consultaMaterial = 0;
+  let tempoMaterial;
+
+  function informarMaterial(texto = "") {
+    retornoMaterial.textContent = texto;
+    retornoMaterial.hidden = !texto;
+  }
+
+  function cancelarConsultaMaterial() {
+    clearTimeout(tempoMaterial);
+    consultaMaterial++;
+    informarMaterial();
+  }
+
+  campoCodigo.addEventListener("input", () => {
+    cancelarConsultaMaterial();
+    const codigo = campoCodigo.value.trim().toUpperCase();
+    if (codigoDaDescricao && codigoDaDescricao !== codigo) {
+      campoDescricao.value = "";
+      codigoDaDescricao = undefined;
+    }
+    if (!codigo || !sessao) return;
+
+    const consulta = consultaMaterial;
+    const sessaoDaConsulta = sessao;
+    const resultadoAtual = () => consulta === consultaMaterial
+      && sessao === sessaoDaConsulta && campoCodigo.value.trim().toUpperCase() === codigo;
+
+    async function buscar() {
+      try {
+        let descricao = descricoes.get(codigo);
+        if (descricao === undefined) {
+          const {data, error} = await cliente.rpc("mapa_descricao_material", {p_codigo: codigo});
+          if (error) throw error;
+          if (!resultadoAtual()) return;
+          descricao = data;
+          if (descricao) descricoes.set(codigo, descricao);
+        }
+        if (!descricao) {
+          informarMaterial("Código fora do cadastro. Você pode digitar a descrição.");
+          return;
+        }
+        campoDescricao.value = descricao;
+        codigoDaDescricao = codigo;
+        informarMaterial("Descrição preenchida pelo cadastro.");
+      } catch {
+        if (resultadoAtual()) informarMaterial("Não foi possível consultar o cadastro. Você pode digitar a descrição.");
+      }
+    }
+
+    if (descricoes.has(codigo)) buscar();
+    else tempoMaterial = setTimeout(buscar, 250);
+  });
+
+  campoDescricao.addEventListener("input", () => {
+    cancelarConsultaMaterial();
+    codigoDaDescricao = campoCodigo.value.trim().toUpperCase() || undefined;
+  });
+
+  cadastro.addEventListener("reset", () => {
+    cancelarConsultaMaterial();
+    codigoDaDescricao = undefined;
+  });
+
+  let revisao;
+  let sincronizando = false;
+  let automatico = false;
+  let pendente = false;
+  let temporizador;
+
+  const normalizarDados = dados => dados ? {
+    filas: dados.filas,
+    modelo: dados.modelo || "",
+    prazosOP: Object.fromEntries(prazosDasOps.lerPrazos(dados.prazosOP))
+  } : undefined;
+  const dadosDaArea = estado => normalizarDados(ehSopro ? estado?.sopro : estado);
+  let estadoRemoto;
+  document.querySelectorAll(".abas-area a").forEach(link => {
+    link.addEventListener("click", evento => {
+      if (sincronizando || (pendente && automatico)) {
+        evento.preventDefault();
+        mensagem.textContent = "Aguarde a sincronização terminar antes de trocar de aba.";
+      }
+    });
+  });
+  const temDados = () => prazosOP.size > 0 || Boolean(modelo) ||
+    filas.some(fila => fila.inicio || fila.itens.length);
+
+  function comparar(estado) {
+    return JSON.stringify(estado, (_, valor) => {
+      if (!valor || typeof valor !== "object" || Array.isArray(valor)) return valor;
+      return Object.fromEntries(Object.keys(valor).sort().map(chave => [chave, valor[chave]]));
+    });
+  }
+
+  function atualizarControles() {
+    acoes.hidden = !sessao;
+    botaoSalvar.disabled = sincronizando || (!modoSimulacao && revisao === undefined);
+    botaoCarregar.disabled = sincronizando;
+    botaoSair.disabled = sincronizando;
+  }
+
+  const salvarNoNavegador = salvar;
+
+  salvar = function () {
+    salvarNoNavegador();
+    if (modoSimulacao || !automatico || !sessao) return;
+
+    pendente = true;
+    mensagem.textContent = "Aguardando sincronização…";
+    clearTimeout(temporizador);
+    temporizador = setTimeout(salvarNaNuvem, 700);
+  };
+
+  async function carregarApontamentos() {
+    if (!quadroOtif || !sessao || quadroOtif.botaoAtualizar.disabled) return;
+    const sessaoDaConsulta = sessao;
+    quadroOtif.botaoAtualizar.disabled = true;
+    resultadoOtif = undefined;
+    quadroOtif.limpar("Carregando apontamentos…");
+    try {
+      const {data, error} = await cliente.rpc("fabrica_prazos_ops");
+      if (sessao !== sessaoDaConsulta) return;
+      if (error || !Number.isFinite(data?.agora)) throw error ?? new Error("Resposta inválida.");
+      resultadoOtif = data;
+      renderizar();
+    } catch {
+      if (sessao === sessaoDaConsulta) quadroOtif.limpar("Não foi possível carregar os apontamentos. Confira se o SQL da atualização foi executado no Supabase.");
+    } finally {
+      if (sessao === sessaoDaConsulta) quadroOtif.botaoAtualizar.disabled = false;
+    }
+  }
+
+  quadroOtif?.botaoAtualizar.addEventListener("click", carregarApontamentos);
+
+  async function lerProgramacaoDaNuvem(userId) {
+    const {data, error} = await cliente.from("mapas_producao")
+      .select("estado, revisao")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (error) throw error;
+    return data;
+  }
+
+  async function copiarProgramacaoPublicada() {
+    if (!sessao || sincronizando) return;
+    const sessaoDaCopia = sessao;
+    const antes = comparar(dadosLocais());
+    sincronizando = true;
+    atualizarControles();
+    mensagem.textContent = "Copiando a programação publicada…";
+    try {
+      const data = await lerProgramacaoDaNuvem(sessaoDaCopia.user.id);
+      if (sessao !== sessaoDaCopia) return;
+      if (antes !== comparar(dadosLocais())) {
+        mensagem.textContent = "O rascunho foi alterado durante a cópia. Suas alterações foram mantidas.";
+        return;
+      }
+      const publicado = dadosDaArea(data?.estado);
+      if (publicado?.filas && (!Array.isArray(publicado.filas) || publicado.filas.length !== maquinas.length)) {
+        throw new Error("O formato da programação publicada é inválido.");
+      }
+      aplicarDados(publicado);
+      revisaoBaseSimulacao = data?.revisao ?? null;
+      salvarNoNavegador();
+      renderizar();
+      mensagem.textContent = publicado?.filas
+        ? "Programação publicada copiada para o rascunho."
+        : "Esta área ainda está sem programação publicada. Você pode montar o rascunho aqui.";
+    } catch (erro) {
+      if (sessao === sessaoDaCopia) mensagem.textContent = "Não foi possível copiar a programação. " + erro.message;
+    } finally {
+      sincronizando = false;
+      atualizarControles();
+    }
+  }
+
+  async function abrirSimulacao() {
+    chave = "mapa-simulacao:" + sessao.user.id + ":" + areaAtual;
+    const rascunho = lerCopiaLocal(chave);
+    aplicarDados(rascunho);
+    revisaoBaseSimulacao = rascunho?.revisaoBase;
+    renderizar();
+    if (rascunho) mensagem.textContent = "Rascunho recuperado deste navegador.";
+    else await copiarProgramacaoPublicada();
+  }
+
+  async function publicarSimulacao() {
+    if (!sessao || sincronizando) return;
+    const sessaoDaPublicacao = sessao;
+    sincronizando = true;
+    atualizarControles();
+    let data;
+    try {
+      data = await lerProgramacaoDaNuvem(sessaoDaPublicacao.user.id);
+    } catch (erro) {
+      if (sessao === sessaoDaPublicacao) mensagem.textContent = "Não foi possível consultar a programação publicada. " + erro.message;
+      return;
+    } finally {
+      sincronizando = false;
+      atualizarControles();
+    }
+    if (sessao !== sessaoDaPublicacao) return;
+
+    const quantidade = filas.reduce((total, fila) => total + fila.itens.length, 0);
+    const novaRevisao = data?.revisao ?? null;
+    const aviso = revisaoBaseSimulacao !== undefined && revisaoBaseSimulacao !== novaRevisao
+      ? "A programação na nuvem mudou desde a última cópia. "
+      : "";
+    const efeito = quantidade
+      ? "A fila pública será substituída pelo rascunho com " + quantidade + " item(ns)."
+      : "O rascunho está vazio. A fila pública desta área será esvaziada.";
+    if (!window.confirm(aviso + "Publicar a simulação de " + nomeArea + "? " + efeito)) return;
+
+    estadoRemoto = data?.estado;
+    revisao = novaRevisao;
+    await salvarNaNuvem(true);
+  }
+
+  async function carregarDaNuvem(aoEntrar = false) {
+    if (!sessao || sincronizando) return;
+
+    const antes = comparar(dadosLocais());
+    clearTimeout(temporizador);
+    sincronizando = true;
+    automatico = false;
+    revisao = undefined;
+    atualizarControles();
+
+    try {
+      const data = await lerProgramacaoDaNuvem(sessao.user.id);
+
+      estadoRemoto = data?.estado;
+      const remoto = dadosDaArea(estadoRemoto);
+      if (!remoto?.filas) {
+        revisao = data?.revisao ?? null;
+        mensagem.textContent = "Confira a fila de " + nomeArea + " e clique em Salvar na nuvem.";
+        return;
+      }
+
+      const filaMudou = antes !== comparar(dadosLocais());
+      const filaDiferente = temDados() && antes !== comparar(remoto);
+
+      if (filaMudou || (aoEntrar && filaDiferente)) {
+        mensagem.textContent =
+          "Existe uma fila diferente na nuvem. Confira sua cópia local antes de clicar em Carregar da nuvem.";
+        return;
+      }
+
+      if (!Array.isArray(remoto.filas) || remoto.filas.length !== maquinas.length) {
+        throw new Error("O formato da programação na nuvem é inválido.");
+      }
+
+      aplicarDados(JSON.parse(JSON.stringify(remoto)));
+      salvarNoNavegador();
+      renderizar();
+
+      revisao = data.revisao;
+      pendente = false;
+      automatico = true;
+      mensagem.textContent = "Programação carregada da nuvem.";
+    } catch (erro) {
+      mensagem.textContent = "Não foi possível carregar a programação. " + erro.message;
+    } finally {
+      sincronizando = false;
+      atualizarControles();
+    }
+  }
+
+  async function salvarNaNuvem(publicacaoConfirmada = false) {
+    if (!sessao || sincronizando || revisao === undefined) return;
+    if (modoSimulacao && publicacaoConfirmada !== true) return;
+
+    const sessaoDaGravacao = sessao;
+    const user_id = sessaoDaGravacao.user.id;
+    let atribuiuIds = false;
+    for (const fila of filas) {
+      for (const item of fila.itens) {
+        if (!item.idProducao) {
+          item.idProducao = crypto.randomUUID();
+          atribuiuIds = true;
+        }
+      }
+    }
+    if (atribuiuIds) salvarNoNavegador();
+    const programacaoAnterior = dadosDaArea(estadoRemoto);
+    if (modoSimulacao) prazosOP = prazosDasOps.lerPrazos(programacaoAnterior?.prazosOP);
+    const dadosArea = JSON.parse(JSON.stringify(dadosLocais()));
+    const estado = ehSopro
+      ? {...(estadoRemoto ?? {}), sopro: dadosArea}
+      : {...(estadoRemoto ?? {}), ...dadosArea};
+    const proxima = (revisao ?? 0) + 1;
+
+    sincronizando = true;
+    pendente = false;
+    atualizarControles();
+    mensagem.textContent = "Salvando na nuvem…";
+
+    try {
+      const tabela = cliente.from("mapas_producao");
+      const resposta = revisao === null
+        ? await tabela.insert({user_id, estado, revisao: proxima})
+            .select("revisao").single()
+        : await tabela.update({estado, revisao: proxima})
+            .eq("user_id", user_id)
+            .eq("revisao", revisao)
+            .select("revisao").maybeSingle();
+
+      if (sessao !== sessaoDaGravacao) return;
+      if (resposta.error && resposta.error.code !== "23505") throw resposta.error;
+
+      if (!resposta.data) {
+        if (modoSimulacao) {
+          mensagem.textContent = "A programação mudou durante a publicação. Seu rascunho foi mantido. Revise e clique novamente em Publicar simulação.";
+          return;
+        }
+        const atual = await cliente.from("mapas_producao").select("estado, revisao").eq("user_id", user_id).maybeSingle();
+        if (sessao !== sessaoDaGravacao) return;
+        if (atual.error) throw atual.error;
+        if (atual.data && comparar(dadosDaArea(atual.data.estado)) === comparar(programacaoAnterior)) {
+          estadoRemoto = atual.data.estado;
+          revisao = atual.data.revisao;
+          pendente = true;
+          automatico = true;
+          mensagem.textContent = "Sincronizando as duas áreas…";
+          return;
+        }
+        automatico = false;
+        revisao = undefined;
+        mensagem.textContent =
+          "Outro navegador salvou uma versão mais recente. Exporte sua fila local e depois carregue a versão da nuvem.";
+        return;
+      }
+
+      revisao = resposta.data.revisao;
+      estadoRemoto = estado;
+      if (modoSimulacao) {
+        const local = normalizarDados(lerCopiaLocal(chaveProgramacao));
+        if (!local || comparar(local) === comparar(programacaoAnterior)) {
+          try { localStorage.setItem(chaveProgramacao, JSON.stringify(dadosArea)); } catch {}
+        }
+        revisaoBaseSimulacao = revisao;
+        salvarNoNavegador();
+        mensagem.textContent = comparar(dadosArea) === comparar(dadosLocais())
+          ? "Simulação de " + nomeArea + " publicada."
+          : "Simulação publicada. As alterações feitas durante a publicação continuam no rascunho.";
+      } else {
+        automatico = true;
+        pendente = pendente || comparar(dadosArea) !== comparar(dadosLocais());
+        mensagem.textContent = "Programação salva na nuvem.";
+      }
+    } catch (erro) {
+      if (sessao !== sessaoDaGravacao) return;
+      automatico = false;
+      pendente = !modoSimulacao;
+      mensagem.textContent = modoSimulacao
+        ? "A publicação falhou. O rascunho ficou neste navegador. " + erro.message
+        : "O salvamento falhou. A fila ficou neste navegador. " + erro.message;
+    } finally {
+      sincronizando = false;
+      atualizarControles();
+      if (pendente && automatico) {
+        clearTimeout(temporizador);
+        temporizador = setTimeout(salvarNaNuvem, 700);
+      }
+    }
+  }
+
+  function exibirEntrada(texto) {
+    notificacoes.ativar(undefined);
+    sessao = undefined;
+    cancelarConsultaMaterial();
+    descricoes.clear();
+    if (modoSimulacao) chave = null;
+    resultadoOtif = undefined;
+    if (quadroOtif) {
+      quadroOtif.limpar();
+      quadroOtif.botaoAtualizar.disabled = false;
+    }
+    revisao = undefined;
+    estadoRemoto = undefined;
+    automatico = false;
+    pendente = false;
+    clearTimeout(temporizador);
+    editor.hidden = true;
+    entrada.hidden = false;
+    retornoLogin.textContent = texto;
+    atualizarControles();
+  }
+
+  async function abrirPerfil(novaSessao) {
+    if (!novaSessao) {
+      exibirEntrada("");
+      return;
+    }
+
+    const {data: perfil, error} = await cliente.rpc("mapa_perfil");
+    if (error) throw new Error("Não foi possível verificar o perfil. Tente novamente.");
+    if (perfil === "operacao") {
+      retornoLogin.textContent = "Abrindo a página de apontamentos…";
+      location.replace(consulta.href);
+      return;
+    }
+
+    if (perfil !== "admin") {
+      await cliente.auth.signOut({scope: "local"});
+      exibirEntrada("Esta conta ainda não foi autorizada a usar o mapa.");
+      return;
+    }
+
+    sessao = novaSessao;
+    notificacoes.ativar(sessao.user.id);
+    entrada.hidden = true;
+    editor.hidden = false;
+    atualizarControles();
+    if (modoSimulacao) {
+      await abrirSimulacao();
+      return;
+    }
+    renderizar();
+    await carregarDaNuvem(true);
+    await carregarApontamentos();
+  }
+
+  cliente.auth.onAuthStateChange((evento, novaSessao) => {
+    if (sessao && (evento === "SIGNED_OUT" || novaSessao?.user.id !== sessao.user.id)) {
+      exibirEntrada("Sessão encerrada. Entre novamente.");
+    }
+  });
+
+  login.onsubmit = async evento => {
+    evento.preventDefault();
+    const campos = new FormData(login);
+    botaoEntrar.disabled = true;
+
+    try {
+      const {data, error} = await cliente.auth.signInWithPassword({
+        email: campos.get("email").trim(),
+        password: campos.get("senha")
+      });
+      if (error) throw error;
+
+      login.reset();
+      await abrirPerfil(data.session);
+    } catch (erro) {
+      retornoLogin.textContent = "Não foi possível entrar. " + erro.message;
+    } finally {
+      botaoEntrar.disabled = false;
+      atualizarControles();
+    }
+  };
+
+  botaoSalvar.onclick = modoSimulacao ? publicarSimulacao : salvarNaNuvem;
+  botaoCarregar.onclick = async () => {
+    if (modoSimulacao) {
+      if (temDados() && !window.confirm("Substituir o rascunho desta área pela programação publicada?")) return;
+      await copiarProgramacaoPublicada();
+      return;
+    }
+    if (temDados() && !window.confirm("Substituir a fila deste navegador pela versão da nuvem?")) return;
+    await carregarDaNuvem();
+    await carregarApontamentos();
+  };
+
+  botaoSair.onclick = async () => {
+    clearTimeout(temporizador);
+    if (pendente && revisao !== undefined) await salvarNaNuvem();
+    if (pendente) return;
+
+    const {error} = await cliente.auth.signOut({scope: "local"});
+    if (error) {
+      mensagem.textContent = "Não foi possível sair. " + error.message;
+      return;
+    }
+
+    exibirEntrada("Sessão encerrada.");
+    login.elements.email.focus();
+  };
+
+  botaoEntrar.disabled = true;
+  cliente.auth.getSession()
+    .then(async ({data, error}) => {
+      if (error) throw error;
+      await abrirPerfil(data.session);
+    })
+    .catch(erro => {
+      retornoLogin.textContent = "Não foi possível recuperar a sessão. " + erro.message;
+    })
+    .finally(() => {
+      botaoEntrar.disabled = false;
+    });
+})();
+</script>
+
+</body>
+</html>
