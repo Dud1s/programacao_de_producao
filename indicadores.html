@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Indicadores — Mapa de Produção</title>
+  <link rel="stylesheet" href="responsivo.css?v=horarios-producao">
+  <style>
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; border-top: 6px solid #a91120; color: #241f20; background: white; font: 15px/1.45 system-ui, sans-serif; }
+    main { max-width: 900px; margin: auto; padding: 24px; }
+    h1, h2 { margin: 0; }
+    h2 { font-size: 20px; color: #a91120; }
+    .abas-area { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 20px; }
+    .abas-area a, .botao {
+      display: inline-block; padding: 6px 12px; border: 1px solid #a91120;
+      border-radius: 4px; color: #a91120; text-decoration: none;
+    }
+    .abas-area a[aria-current] { color: white; background: #a91120; }
+    .painel { border: 1px solid #e7dddd; border-radius: 5px; padding: 16px; }
+    .filtros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0 20px; }
+    .filtro, .filtro-maquinas { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .filtro select, summary {
+      min-width: 0; min-height: 38px; padding: 7px 9px; border: 1px solid #aa9da0;
+      border-radius: 4px; background: white; color: inherit; font: inherit;
+    }
+    summary { cursor: pointer; }
+    #lista-maquinas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 12px; padding: 10px 0; }
+    #lista-maquinas label { display: flex; align-items: center; gap: 5px; min-height: 30px; }
+    .total { color: #62585a; margin: 16px 0 10px; }
+    .ranking { margin: 0; padding: 0; list-style: none; }
+    .ranking li { padding: 10px 0; border-top: 1px solid #eee4e5; }
+    .linha-motivo { display: flex; align-items: start; justify-content: space-between; gap: 8px; }
+    .contagem { color: #62585a; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .trilho { height: 7px; background: #f1e8e9; border-radius: 3px; overflow: hidden; margin-top: 7px; }
+    .trilho div { height: 100%; background: #a91120; }
+    #sem-maquina { color: #62585a; font-size: 13px; margin-bottom: 0; }
+    @media (max-width: 640px) {
+      .filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .filtro-maquinas { grid-column: 1 / -1; }
+      summary, .filtro select { min-height: 44px; }
+    }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+</head>
+<body>
+<main>
+  <h1>Indicadores</h1>
+  <p id="acesso-indicadores" role="status">Verificando acesso…</p>
+  <a href="index.html" id="entrar-indicadores" class="botao" hidden>Entrar no mapa</a>
+
+  <div id="indicadores" hidden>
+    <nav class="abas-area" aria-label="Áreas de produção">
+      <a href="index.html?area=injetoras" id="link-injetoras">Injetoras</a>
+      <a href="index.html?area=sopro" id="link-sopro">Sopro</a>
+      <a href="indicadores.html" aria-current="page">Indicadores</a>
+    </nav>
+
+    <section class="painel" aria-labelledby="titulo-paradas">
+      <h2 id="titulo-paradas">Maiores motivos de parada</h2>
+      <div class="filtros">
+        <label class="filtro">Período
+          <select id="periodo">
+            <option value="1">Hoje</option>
+            <option value="7">Últimos 7 dias</option>
+            <option value="30" selected>Últimos 30 dias</option>
+            <option value="0">Todas as datas</option>
+          </select>
+        </label>
+        <label class="filtro">Setor
+          <select id="setor">
+            <option value="todas">Todos os setores</option>
+            <option value="injetoras">Injetoras</option>
+            <option value="sopro">Sopro</option>
+          </select>
+        </label>
+        <div class="filtro-maquinas">
+          <span id="rotulo-maquinas">Máquinas</span>
+          <details>
+            <summary id="resumo-maquinas">Todas as máquinas</summary>
+            <div id="lista-maquinas" role="group" aria-labelledby="rotulo-maquinas"></div>
+          </details>
+        </div>
+      </div>
+      <p class="total" id="total" role="status"></p>
+      <ol class="ranking" id="ranking" role="list"></ol>
+      <p id="sem-maquina" hidden></p>
+    </section>
+  </div>
+</main>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  "use strict";
+
+  const $ = seletor => document.querySelector(seletor);
+  const painel = $("#indicadores");
+  const acesso = $("#acesso-indicadores");
+  const entrar = $("#entrar-indicadores");
+  const periodo = $("#periodo");
+  const setor = $("#setor");
+  const listaMaquinas = $("#lista-maquinas");
+  const resumoMaquinas = $("#resumo-maquinas");
+  const ranking = $("#ranking");
+  const total = $("#total");
+  const semMaquina = $("#sem-maquina");
+  const numero = new Intl.NumberFormat("pt-BR");
+  const porcentagem = new Intl.NumberFormat("pt-BR", {style: "percent", maximumFractionDigits: 0});
+  let versaoAcesso = 0;
+  let versaoConsulta = 0;
+  let autorizado = false;
+
+  if (!window.supabase) {
+    acesso.textContent = "Não foi possível carregar o acesso. Recarregue a página.";
+    return;
+  }
+  const cliente = window.supabase.createClient(
+    "https://cpyhnzfoqygcfdbrfqfn.supabase.co",
+    "sb_publishable_oR5Osoj92IAsGdWE99YqfA_eogvjRyj"
+  );
+
+  function elemento(pai, tag, texto = "") {
+    const item = document.createElement(tag);
+    item.textContent = texto;
+    pai.append(item);
+    return item;
+  }
+
+  function montarMaquinas() {
+    listaMaquinas.replaceChildren();
+    resumoMaquinas.textContent = "Todas as máquinas";
+    for (const [area, nome, quantidade] of [["injetoras", "Injetora", 5], ["sopro", "Sopro", 4]]) {
+      if (setor.value !== "todas" && setor.value !== area) continue;
+      for (let posicao = 1; posicao <= quantidade; posicao++) {
+        const rotulo = elemento(listaMaquinas, "label");
+        const caixa = elemento(rotulo, "input");
+        caixa.type = "checkbox";
+        caixa.value = area + "-" + posicao;
+        elemento(rotulo, "span", nome + " " + posicao);
+      }
+    }
+  }
+
+  async function carregarIndicadores() {
+    if (!autorizado) return;
+    const versao = ++versaoConsulta;
+    const maquinas = Array.from(listaMaquinas.querySelectorAll("input:checked"), campo => campo.value);
+    if (!maquinas.length) resumoMaquinas.textContent = "Todas as máquinas";
+    else resumoMaquinas.textContent = maquinas.length === 1 ? "1 selecionada" : numero.format(maquinas.length) + " selecionadas";
+    ranking.replaceChildren();
+    semMaquina.hidden = true;
+    total.textContent = "Carregando indicadores…";
+
+    try {
+      const {data, error} = await cliente.rpc("fabrica_indicadores_paradas", {
+        p_dias: Number(periodo.value), p_area: setor.value, p_maquinas: maquinas
+      });
+      if (versao !== versaoConsulta) return;
+      if (error) throw error;
+      if (!data?.total) {
+        total.textContent = "Nenhuma parada registrada para os filtros selecionados.";
+        return;
+      }
+
+      total.textContent = data.total === 1 ? "1 anotação de parada" : numero.format(data.total) + " anotações de parada";
+      for (const motivo of data.motivos) {
+        const item = elemento(ranking, "li");
+        const linha = elemento(item, "div");
+        linha.className = "linha-motivo";
+        elemento(linha, "strong", motivo.rotulo);
+        elemento(linha, "span", numero.format(motivo.total) + " · " + porcentagem.format(motivo.total / data.total))
+          .className = "contagem";
+        const trilho = elemento(item, "div");
+        trilho.className = "trilho";
+        trilho.setAttribute("aria-hidden", "true");
+        elemento(trilho, "div").style.width = (motivo.total / data.motivos[0].total * 100) + "%";
+      }
+      if (data.sem_maquina) {
+        semMaquina.textContent = data.sem_maquina === 1
+          ? "1 anotação anterior sem máquina identificada."
+          : numero.format(data.sem_maquina) + " anotações anteriores sem máquina identificada.";
+        semMaquina.hidden = false;
+      }
+    } catch {
+      if (versao === versaoConsulta) total.textContent = "Não foi possível carregar os indicadores. Confira a atualização no Supabase e recarregue.";
+    }
+  }
+
+  async function verificarAcesso(sessao) {
+    const versao = ++versaoAcesso;
+    versaoConsulta++;
+    autorizado = false;
+    painel.hidden = true;
+    ranking.replaceChildren();
+    acesso.hidden = false;
+    entrar.hidden = Boolean(sessao);
+    if (!sessao) {
+      acesso.textContent = "Entre com sua conta para consultar os indicadores.";
+      return;
+    }
+
+    acesso.textContent = "Verificando acesso…";
+    try {
+      const {data, error} = await cliente.rpc("mapa_perfil");
+      if (versao !== versaoAcesso) return;
+      if (error) throw error;
+      autorizado = data === "admin" || data === "operacao";
+      if (!autorizado) {
+        acesso.textContent = "Esta conta não tem acesso aos indicadores.";
+        return;
+      }
+      const pagina = data === "admin" ? "index.html" : "publico.html";
+      $("#link-injetoras").href = pagina + "?area=injetoras";
+      $("#link-sopro").href = pagina + "?area=sopro";
+      painel.hidden = false;
+      acesso.hidden = true;
+      await carregarIndicadores();
+    } catch {
+      if (versao === versaoAcesso) acesso.textContent = "Não foi possível verificar o acesso. Recarregue a página.";
+    }
+  }
+
+  montarMaquinas();
+  periodo.onchange = carregarIndicadores;
+  setor.onchange = () => {
+    montarMaquinas();
+    carregarIndicadores();
+  };
+  listaMaquinas.onchange = carregarIndicadores;
+
+  cliente.auth.onAuthStateChange((evento, sessao) => {
+    if (["INITIAL_SESSION", "SIGNED_IN", "SIGNED_OUT"].includes(evento)) {
+      setTimeout(() => verificarAcesso(sessao), 0);
+    }
+  });
+});
+</script>
+</body>
+</html>

@@ -123,6 +123,7 @@
     <a href="?area=sopro" id="aba-sopro">Sopro</a>
     <a href="reuniao.html" id="aba-reuniao" hidden>Reunião</a>
     <a href="?visao=otif" id="aba-otif" hidden>Prazos das OPs</a>
+    <a href="indicadores.html" id="aba-indicadores" hidden>Indicadores</a>
   </nav>
   <div id="programacao-area">
     <p>Consulta da programação salva na nuvem.</p>
@@ -546,6 +547,7 @@ const ocupados = new Set();
 const acesso = document.querySelector("#acesso");
 const abrirEdicao = document.querySelector("#abrir-edicao");
 const abaReuniao = document.querySelector("#aba-reuniao");
+const abaIndicadores = document.querySelector("#aba-indicadores");
 const urlLogin = new URL("index.html", location.href);
 if (ehSopro) urlLogin.searchParams.set("area", "sopro");
 if (modoOtif) urlLogin.searchParams.set("visao", "otif");
@@ -645,7 +647,7 @@ async function verificarAcesso(sessao) {
   notificacoes.ativar(undefined);
   acesso.hidden = Boolean(sessao);
   abrirEdicao.hidden = true;
-  abaReuniao.hidden = abaOtif.hidden = painelOtif.hidden = true;
+  abaReuniao.hidden = abaOtif.hidden = abaIndicadores.hidden = painelOtif.hidden = true;
   ultimaLeituraPrazos = "";
   quadroOtif?.limpar();
   if (dialogoHorario.open) dialogoHorario.close();
@@ -662,7 +664,7 @@ async function verificarAcesso(sessao) {
   const {data, error} = await cliente.rpc("mapa_perfil");
   if (atual !== versaoSessao) return;
   autorizado = !error && (data === "admin" || data === "operacao");
-  abaReuniao.hidden = abaOtif.hidden = !autorizado;
+  abaReuniao.hidden = abaOtif.hidden = abaIndicadores.hidden = !autorizado;
   painelOtif.hidden = !modoOtif || !autorizado;
   if (autorizado) notificacoes.ativar(sessao.user.id);
   abrirEdicao.hidden = error || data !== "admin";
