@@ -157,12 +157,13 @@
       <div class="campos">
         <label>Máquina <select name="maquina" id="maquinas"></select></label>
         <label>OP <input name="op" inputmode="numeric" placeholder="Ex.: 56958"></label>
-        <label>Código <input name="codigo" required></label>
+        <label>Código <input name="codigo" aria-describedby="retorno-material" required></label>
         <label class="descricao">Descrição <input name="descricao" required></label>
         <label>Quantidade <input name="qtd" type="number" min="0" max="10000000" step="any" required></label>
         <label>Peças/h <input name="taxa" type="number" min="0.01" step="any" required></label>
         <label>Status <input name="status"></label>
       </div>
+      <small id="retorno-material" role="status" hidden></small>
 
       <div class="acoes">
         <button class="primario" type="submit">Adicionar produto</button>
@@ -1403,6 +1404,76 @@ function criarNotificacoesReuniao(cliente, link) {
   const notificacoes = criarNotificacoesReuniao(cliente, document.querySelector("#aba-reuniao"));
 
   let sessao;
+
+  const campoCodigo = cadastro.elements.codigo;
+  const campoDescricao = cadastro.elements.descricao;
+  const retornoMaterial = document.querySelector("#retorno-material");
+  const descricoes = new Map();
+  let codigoDaDescricao;
+  let consultaMaterial = 0;
+  let tempoMaterial;
+
+  function informarMaterial(texto = "") {
+    retornoMaterial.textContent = texto;
+    retornoMaterial.hidden = !texto;
+  }
+
+  function cancelarConsultaMaterial() {
+    clearTimeout(tempoMaterial);
+    consultaMaterial++;
+    informarMaterial();
+  }
+
+  campoCodigo.addEventListener("input", () => {
+    cancelarConsultaMaterial();
+    const codigo = campoCodigo.value.trim().toUpperCase();
+    if (codigoDaDescricao && codigoDaDescricao !== codigo) {
+      campoDescricao.value = "";
+      codigoDaDescricao = undefined;
+    }
+    if (!codigo || !sessao) return;
+
+    const consulta = consultaMaterial;
+    const sessaoDaConsulta = sessao;
+    const resultadoAtual = () => consulta === consultaMaterial
+      && sessao === sessaoDaConsulta && campoCodigo.value.trim().toUpperCase() === codigo;
+
+    async function buscar() {
+      try {
+        let descricao = descricoes.get(codigo);
+        if (descricao === undefined) {
+          const {data, error} = await cliente.rpc("mapa_descricao_material", {p_codigo: codigo});
+          if (error) throw error;
+          if (!resultadoAtual()) return;
+          descricao = data;
+          if (descricao) descricoes.set(codigo, descricao);
+        }
+        if (!descricao) {
+          informarMaterial("Código fora do cadastro. Você pode digitar a descrição.");
+          return;
+        }
+        campoDescricao.value = descricao;
+        codigoDaDescricao = codigo;
+        informarMaterial("Descrição preenchida pelo cadastro.");
+      } catch {
+        if (resultadoAtual()) informarMaterial("Não foi possível consultar o cadastro. Você pode digitar a descrição.");
+      }
+    }
+
+    if (descricoes.has(codigo)) buscar();
+    else tempoMaterial = setTimeout(buscar, 250);
+  });
+
+  campoDescricao.addEventListener("input", () => {
+    cancelarConsultaMaterial();
+    codigoDaDescricao = campoCodigo.value.trim().toUpperCase() || undefined;
+  });
+
+  cadastro.addEventListener("reset", () => {
+    cancelarConsultaMaterial();
+    codigoDaDescricao = undefined;
+  });
+
   let revisao;
   let sincronizando = false;
   let automatico = false;
@@ -1710,6 +1781,8 @@ function criarNotificacoesReuniao(cliente, link) {
   function exibirEntrada(texto) {
     notificacoes.ativar(undefined);
     sessao = undefined;
+    cancelarConsultaMaterial();
+    descricoes.clear();
     if (modoSimulacao) chave = null;
     resultadoOtif = undefined;
     if (quadroOtif) {
