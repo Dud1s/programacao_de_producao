@@ -19,6 +19,9 @@
     }
     .abas-area a[aria-current] { color: white; background: #a91120; }
     .painel { border: 1px solid #e7dddd; border-radius: 5px; padding: 16px; }
+    .cabecalho-painel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    #atualizar-indicadores { font: inherit; background: white; cursor: pointer; }
+    #atualizar-indicadores:disabled { opacity: .55; cursor: wait; }
     .filtros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0 20px; }
     .filtro, .filtro-maquinas { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
     .filtro select, summary {
@@ -35,7 +38,11 @@
     .contagem { color: #62585a; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .trilho { height: 7px; background: #f1e8e9; border-radius: 3px; overflow: hidden; margin-top: 7px; }
     .trilho div { height: 100%; background: #a91120; }
-    #sem-maquina { color: #62585a; font-size: 13px; margin-bottom: 0; }
+    #sem-maquina, #historico-paradas > p { color: #62585a; font-size: 13px; }
+    #sem-maquina { margin-bottom: 0; }
+    #historico-paradas { margin-top: 20px; padding-top: 14px; border-top: 1px solid #e7dddd; }
+    #historico-paradas h3 { margin: 0; font-size: 16px; }
+    #historico-paradas > p { margin: 6px 0 10px; }
     @media (max-width: 640px) {
       .filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
       .filtro-maquinas { grid-column: 1 / -1; }
@@ -58,7 +65,10 @@
     </nav>
 
     <section class="painel" aria-labelledby="titulo-paradas">
-      <h2 id="titulo-paradas">Maiores motivos de parada</h2>
+      <div class="cabecalho-painel">
+        <h2 id="titulo-paradas">Maiores motivos de parada</h2>
+        <button id="atualizar-indicadores" type="button" class="botao">Atualizar agora</button>
+      </div>
       <div class="filtros">
         <label class="filtro">Período
           <select id="periodo">
@@ -86,6 +96,11 @@
       <p class="total" id="total" role="status"></p>
       <ol class="ranking" id="ranking" role="list"></ol>
       <p id="sem-maquina" hidden></p>
+      <section id="historico-paradas" aria-labelledby="titulo-historico" hidden>
+        <h3 id="titulo-historico">Anotações anteriores sem data</h3>
+        <p>Motivos identificados pelo texto, exibidos em qualquer período. O filtro de máquinas usa a programação atual.</p>
+        <ol class="ranking" id="ranking-anterior" role="list"></ol>
+      </section>
     </section>
   </div>
 </main>
@@ -103,12 +118,18 @@ document.addEventListener("DOMContentLoaded", () => {
   const resumoMaquinas = $("#resumo-maquinas");
   const ranking = $("#ranking");
   const total = $("#total");
+  const atualizar = $("#atualizar-indicadores");
   const semMaquina = $("#sem-maquina");
+  const historico = $("#historico-paradas");
+  const rankingAnterior = $("#ranking-anterior");
   const numero = new Intl.NumberFormat("pt-BR");
   const porcentagem = new Intl.NumberFormat("pt-BR", {style: "percent", maximumFractionDigits: 0});
   let versaoAcesso = 0;
   let versaoConsulta = 0;
   let autorizado = false;
+  let usuario;
+  let carregando = false;
+  let ultimaLeitura = "";
 
   if (!window.supabase) {
     acesso.textContent = "Não foi possível carregar o acesso. Recarregue a página.";
@@ -141,15 +162,36 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  async function carregarIndicadores() {
-    if (!autorizado) return;
+  function desenharRanking(destino, dados) {
+    for (const motivo of dados.motivos) {
+      const item = elemento(destino, "li");
+      const linha = elemento(item, "div");
+      linha.className = "linha-motivo";
+      elemento(linha, "strong", motivo.rotulo);
+      elemento(linha, "span", numero.format(motivo.total) + " · " + porcentagem.format(motivo.total / dados.total))
+        .className = "contagem";
+      const trilho = elemento(item, "div");
+      trilho.className = "trilho";
+      trilho.setAttribute("aria-hidden", "true");
+      elemento(trilho, "div").style.width = (motivo.total / dados.motivos[0].total * 100) + "%";
+    }
+  }
+
+  async function carregarIndicadores(emSegundoPlano = false) {
+    if (!autorizado || (emSegundoPlano && carregando)) return;
     const versao = ++versaoConsulta;
+    carregando = true;
+    atualizar.disabled = true;
     const maquinas = Array.from(listaMaquinas.querySelectorAll("input:checked"), campo => campo.value);
     if (!maquinas.length) resumoMaquinas.textContent = "Todas as máquinas";
     else resumoMaquinas.textContent = maquinas.length === 1 ? "1 selecionada" : numero.format(maquinas.length) + " selecionadas";
-    ranking.replaceChildren();
-    semMaquina.hidden = true;
-    total.textContent = "Carregando indicadores…";
+    if (!emSegundoPlano) {
+      ultimaLeitura = "";
+      ranking.replaceChildren();
+      rankingAnterior.replaceChildren();
+      semMaquina.hidden = historico.hidden = true;
+      total.textContent = "Carregando indicadores…";
+    }
 
     try {
       const {data, error} = await cliente.rpc("fabrica_indicadores_paradas", {
@@ -157,41 +199,72 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       if (versao !== versaoConsulta) return;
       if (error) throw error;
+      const leitura = JSON.stringify(data);
+      if (ultimaLeitura === leitura) return;
+
+      ranking.replaceChildren();
+      rankingAnterior.replaceChildren();
+      semMaquina.hidden = historico.hidden = true;
+      ultimaLeitura = leitura;
+      if (data?.historico?.total) {
+        desenharRanking(rankingAnterior, data.historico);
+        historico.hidden = false;
+      }
       if (!data?.total) {
-        total.textContent = "Nenhuma parada registrada para os filtros selecionados.";
+        total.textContent = historico.hidden
+          ? "Nenhuma parada registrada para os filtros selecionados."
+          : "Nenhuma parada com data registrada para os filtros selecionados.";
         return;
       }
 
       total.textContent = data.total === 1 ? "1 anotação de parada" : numero.format(data.total) + " anotações de parada";
-      for (const motivo of data.motivos) {
-        const item = elemento(ranking, "li");
-        const linha = elemento(item, "div");
-        linha.className = "linha-motivo";
-        elemento(linha, "strong", motivo.rotulo);
-        elemento(linha, "span", numero.format(motivo.total) + " · " + porcentagem.format(motivo.total / data.total))
-          .className = "contagem";
-        const trilho = elemento(item, "div");
-        trilho.className = "trilho";
-        trilho.setAttribute("aria-hidden", "true");
-        elemento(trilho, "div").style.width = (motivo.total / data.motivos[0].total * 100) + "%";
-      }
+      desenharRanking(ranking, data);
       if (data.sem_maquina) {
         semMaquina.textContent = data.sem_maquina === 1
           ? "1 anotação anterior sem máquina identificada."
           : numero.format(data.sem_maquina) + " anotações anteriores sem máquina identificada.";
         semMaquina.hidden = false;
       }
-    } catch {
-      if (versao === versaoConsulta) total.textContent = "Não foi possível carregar os indicadores. Confira a atualização no Supabase e recarregue.";
+    } catch (erro) {
+      if (versao !== versaoConsulta) return;
+      if (erro.code === "42501") {
+        autorizado = false;
+        painel.hidden = true;
+        ranking.replaceChildren();
+        rankingAnterior.replaceChildren();
+        acesso.hidden = false;
+        acesso.textContent = "Esta conta não tem acesso aos indicadores.";
+      } else if (!ultimaLeitura) {
+        total.textContent = "Não foi possível carregar os indicadores. Confira a conexão e tente atualizar.";
+      }
+    } finally {
+      if (versao === versaoConsulta) {
+        carregando = false;
+        atualizar.disabled = false;
+      }
     }
   }
 
+  function atualizarSeVisivel() {
+    if (!document.hidden) carregarIndicadores(true);
+  }
+
   async function verificarAcesso(sessao) {
+    const id = sessao?.user.id;
+    if (id === usuario && autorizado) {
+      atualizarSeVisivel();
+      return;
+    }
+    usuario = id;
     const versao = ++versaoAcesso;
     versaoConsulta++;
     autorizado = false;
+    carregando = false;
+    ultimaLeitura = "";
     painel.hidden = true;
     ranking.replaceChildren();
+    rankingAnterior.replaceChildren();
+    historico.hidden = true;
     acesso.hidden = false;
     entrar.hidden = Boolean(sessao);
     if (!sessao) {
@@ -221,12 +294,15 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   montarMaquinas();
-  periodo.onchange = carregarIndicadores;
+  periodo.onchange = () => carregarIndicadores();
   setor.onchange = () => {
     montarMaquinas();
     carregarIndicadores();
   };
-  listaMaquinas.onchange = carregarIndicadores;
+  listaMaquinas.onchange = () => carregarIndicadores();
+  atualizar.onclick = () => carregarIndicadores();
+  document.addEventListener("visibilitychange", atualizarSeVisivel);
+  setInterval(atualizarSeVisivel, 15000);
 
   cliente.auth.onAuthStateChange((evento, sessao) => {
     if (["INITIAL_SESSION", "SIGNED_IN", "SIGNED_OUT"].includes(evento)) {
