@@ -263,3 +263,30 @@ dialog {
 #erro-horario:empty {
   display: none;
 }
+
+.abas-area.abas-principais {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 5;
+  padding-block: 8px;
+  background: #fff;
+  box-shadow: 0 1px 0 #e7dddd;
+}
+
+@media (max-width: 640px) {
+  .abas-area.abas-principais {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .abas-principais a {
+    justify-content: center;
+    min-inline-size: 0;
+    padding-inline: 5px;
+    font-size: .875rem;
+    line-height: 1.2;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+}
