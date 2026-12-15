@@ -7,7 +7,7 @@ section{justify-content:space-between;flex-wrap:wrap;font-size:13px;color:#595e6
 aside{display:none;position:fixed;inset:10px;background:#fff8f9f5;border:3px dashed #c51d32;color:#aa1326;border-radius:16px;pointer-events:none;place-items:center;text-align:center;font-size:22px;font-weight:650;z-index:5}.drag aside{display:grid}
 @media(max-width:620px){body{padding:12px 0;gap:10px}button{font-size:12px;padding:9px;gap:4px}b{font-size:21px}b svg,button svg{display:none}td,th{padding:9px}nav{gap:5px}}
 nav{flex-wrap:wrap}#clear{color:#ab192b}@media(max-width:440px){nav b{width:100%}}th input,th select{display:block;width:100%;box-sizing:border-box;border:1px solid transparent;border-radius:5px;padding:5px 6px;margin-top:5px;font:13px system-ui;background:white;color:#24252b}
-th input{min-width:96px}th label{display:block}th .range{display:flex;gap:4px}th .range input{min-width:70px}
+th input{min-width:96px}th label{display:block}
 th :is(input,select).active{background:#ffe3e6;border-color:#ed5263}
 #resetFilters{padding:4px 9px;font-size:12px;color:#ac1427}#resetFilters[hidden]{display:none}
 #results{font-size:13px}#filters{display:flex;align-items:center;gap:8px}
@@ -18,29 +18,23 @@ th :is(input,select).active{background:#ffe3e6;border-color:#ed5263}
 <th><label>Código<input id=cod type=search placeholder="Buscar"></label>
 <th><label>Descrição<input id=desc type=search placeholder="Buscar descrição"></label>
 <th><label>Unidade<select id=unit><option value="">Todas</option></select></label>
-<th>Demanda<span class=range><input id=low inputmode=decimal aria-label="Demanda mínima" placeholder="Mín."><input id=high inputmode=decimal aria-label="Demanda máxima" placeholder="Máx."></span></thead><tbody id=body></tbody></table></div>
+<th>Demanda</thead><tbody id=body></tbody></table></div>
 <script>function iniciar(db){const XLSX=parent.XLSX,$=id=>document.getElementById(id),fmt=n=>n.toLocaleString('pt-BR',{maximumFractionDigits:10}),norm=v=>String(v??'').normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g,'')
 let rows=[],parents=[]
-const controls=['cat','cod','desc','unit','low','high'].map($)
-function limit(value, fallback){
-  const v=value.trim()
-  if(!v)return fallback
-  return Number(v.includes(',')?v.replaceAll('.','').replace(',','.'):v)
-}
+const controls=['cat','cod','desc','unit'].map($)
 function filterRows(){
-  const [cat,code,desc,unit,low,high]=controls.map(el=>el.value.trim())
-  const min=limit(low,-Infinity),max=limit(high,Infinity)
+  const [cat,code,desc,unit]=controls.map(el=>el.value.trim())
   let count=0
   rows.forEach(([c,k,t,u,n],i)=>{
     const visible=(!cat||cat===c)&&norm(k).includes(norm(code))&&norm(t).includes(norm(desc))&&
-      (!unit||unit===u)&&n>=min&&n<=max
+      (!unit||unit===u)
     $('body').rows[i].hidden=!visible
     if(visible)count++
   })
   controls.forEach(el=>el.classList.toggle('active',!!el.value))
   const active=controls.some(el=>el.value)
   $('resetFilters').hidden=!active
-  $('results').textContent=!active?'':!(min<=max)?'Confira os limites da demanda':count+' de '+rows.length+' itens · Excel completo'
+  $('results').textContent=!active?'':count+' de '+rows.length+' itens · Excel completo'
   $('body').closest('div').scrollTop=0
 }
 function resetFilters(){
