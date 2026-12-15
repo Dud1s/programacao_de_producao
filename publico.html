@@ -112,8 +112,7 @@
   </style>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" defer></script>
-  <link rel="stylesheet" href="responsivo.css?v=controle">
-  <script src="otif.js?v=horarios-producao"></script>
+  <link rel="stylesheet" href="responsivo.css?v=menu-atualizado">
 </head>
 <body>
 <main>
@@ -122,7 +121,6 @@
     <a href="?area=injetoras" id="aba-injetoras">Injetoras</a>
     <a href="?area=sopro" id="aba-sopro">Sopro</a>
     <a href="reuniao.html" id="aba-reuniao" hidden>Reunião</a>
-    <a href="?visao=otif" id="aba-otif" hidden>Prazos das OPs</a>
     <a href="controle.html">Controle</a>
   </nav>
   <div id="programacao-area">
@@ -139,9 +137,6 @@
   <p id="mensagem-acesso" role="status"></p>
   <p id="mensagem" role="status"></p>
   <div id="mapa"></div>
-  <section id="previsao-otif" aria-labelledby="titulo-otif" hidden>
-    <div id="quadro-otif"></div>
-  </section>
   <dialog id="nota" aria-labelledby="titulo-nota">
     <h2 id="titulo-nota">Anotação de produção</h2>
     <p id="produto-nota"></p>
@@ -311,12 +306,8 @@ const projeto = "https://cpyhnzfoqygcfdbrfqfn.supabase.co";
 const ehSopro = new URLSearchParams(location.search).get("area") === "sopro";
 const areaAtual = ehSopro ? "sopro" : "injetoras";
 const nomeArea = ehSopro ? "Sopro" : "Injetoras";
-const modoOtif = new URLSearchParams(location.search).get("visao") === "otif";
-const abaOtif = document.querySelector("#aba-otif");
-abaOtif.href = "?area=" + areaAtual + "&visao=otif";
-if (modoOtif) document.querySelector("#programacao-area").hidden = true;
 const nomeMaquina = i => (ehSopro ? "SOPRO " : "INJETORA ") + (i + 1);
-document.querySelector(modoOtif ? "#aba-otif" : "#aba-" + areaAtual).setAttribute("aria-current", "page");
+document.querySelector("#aba-" + areaAtual).setAttribute("aria-current", "page");
 document.title += " — " + nomeArea;
 const campoFilas = ehSopro ? "filas_sopro" : "filas";
 let dadosDasAbas = {};
@@ -549,7 +540,6 @@ const abrirEdicao = document.querySelector("#abrir-edicao");
 const abaReuniao = document.querySelector("#aba-reuniao");
 const urlLogin = new URL("index.html", location.href);
 if (ehSopro) urlLogin.searchParams.set("area", "sopro");
-if (modoOtif) urlLogin.searchParams.set("visao", "otif");
 acesso.href = abrirEdicao.href = urlLogin.href;
 const mensagemAcesso = document.querySelector("#mensagem-acesso");
 const dialogo = document.querySelector("#nota");
@@ -580,55 +570,6 @@ let versaoSessao = 0;
 
 const cliente = window.supabase?.createClient(projeto, chavePublica);
 const notificacoes = criarNotificacoesReuniao(cliente, abaReuniao);
-const painelOtif = document.querySelector("#previsao-otif");
-const quadroOtif = modoOtif
-  ? prazosDasOps.iniciar(document.querySelector("#quadro-otif"), areaAtual, mostrarData)
-  : null;
-
-let ultimaLeituraPrazos = "";
-let sessaoEmConsulta;
-
-async function carregarOtif() {
-  if (!quadroOtif || !autorizado || sessaoEmConsulta === versaoSessao) return;
-  const versao = versaoSessao;
-  sessaoEmConsulta = versao;
-  quadroOtif.botaoAtualizar.disabled = true;
-  if (!ultimaLeituraPrazos) quadroOtif.limpar("Carregando apontamentos…");
-  try {
-    const {data, error} = await cliente.rpc("fabrica_prazos_ops");
-    if (versao !== versaoSessao) return;
-    if (error || !Number.isFinite(data?.agora)) throw error ?? new Error("Resposta inválida.");
-    const campoPrazos = ehSopro ? "prazos_sopro" : "prazos_injetoras";
-    const filas = data[campoFilas] ?? [];
-    const prazos = data[campoPrazos];
-    const leitura = JSON.stringify([Math.floor(data.agora / 60), filas, prazos, data.conclusoes, data.inicios]);
-    if (leitura !== ultimaLeituraPrazos) {
-      quadroOtif.apresentar(
-        prazosDasOps.agrupar(filas, formatarOP, data.conclusoes, programar, data.inicios),
-        prazosDasOps.lerPrazos(prazos),
-        data.agora
-      );
-      ultimaLeituraPrazos = leitura;
-    }
-  } catch {
-    if (versao === versaoSessao && !ultimaLeituraPrazos) {
-      quadroOtif.limpar("Não foi possível carregar os apontamentos. Peça à responsável para verificar a configuração no Supabase.");
-    }
-  } finally {
-    if (sessaoEmConsulta === versao) sessaoEmConsulta = undefined;
-    if (versao === versaoSessao) quadroOtif.botaoAtualizar.disabled = false;
-  }
-}
-
-if (quadroOtif) {
-  quadroOtif.botaoAtualizar.addEventListener("click", carregarOtif);
-  const atualizarSeVisivel = () => {
-    if (!document.hidden) carregarOtif();
-  };
-  document.addEventListener("visibilitychange", atualizarSeVisivel);
-  setInterval(atualizarSeVisivel, 15000);
-}
-
 function podeEditar(item) {
   return autorizado && Boolean(item.idProducao);
 }
@@ -646,16 +587,12 @@ async function verificarAcesso(sessao) {
   notificacoes.ativar(undefined);
   acesso.hidden = Boolean(sessao);
   abrirEdicao.hidden = true;
-  abaReuniao.hidden = abaOtif.hidden = painelOtif.hidden = true;
-  ultimaLeituraPrazos = "";
-  quadroOtif?.limpar();
+  abaReuniao.hidden = true;
   if (dialogoHorario.open) dialogoHorario.close();
   if (dialogo.open) dialogo.close();
   document.querySelector("#sair").hidden = !sessao;
   if (!sessao) {
-    mensagemAcesso.textContent = modoOtif
-      ? "Entre com sua conta de produção para consultar os prazos das OPs."
-      : "Entre para registrar produção e observações.";
+    mensagemAcesso.textContent = "Entre para registrar produção e observações.";
     renderizar(filasAtuais);
     return;
   }
@@ -663,14 +600,12 @@ async function verificarAcesso(sessao) {
   const {data, error} = await cliente.rpc("mapa_perfil");
   if (atual !== versaoSessao) return;
   autorizado = !error && (data === "admin" || data === "operacao");
-  abaReuniao.hidden = abaOtif.hidden = !autorizado;
-  painelOtif.hidden = !modoOtif || !autorizado;
+  abaReuniao.hidden = !autorizado;
   if (autorizado) notificacoes.ativar(sessao.user.id);
   abrirEdicao.hidden = error || data !== "admin";
   mensagemAcesso.textContent = autorizado ? "Acesso de apontamento ativo." :
     "Esta conta tem acesso à consulta. Peça à responsável para liberar os apontamentos.";
-  if (modoOtif) await carregarOtif();
-  else renderizar(filasAtuais);
+  renderizar(filasAtuais);
 }
 
 if (cliente) {
@@ -1043,7 +978,7 @@ exportar.onclick = () => {
 };
 
 atualizar.addEventListener("click", carregar);
-if (!modoOtif) carregar();
+carregar();
 });
 </script>
 </body>
