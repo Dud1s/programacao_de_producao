@@ -1382,6 +1382,7 @@ function criarNotificacoesReuniao(cliente, link) {
   const login = entrada.querySelector("#login-nuvem");
   const retornoLogin = entrada.querySelector("#retorno-login");
   const consulta = new URL("publico.html", location.href);
+  const abrirControle = new URLSearchParams(location.search).get("destino") === "controle";
   if (ehSopro) consulta.searchParams.set("area", "sopro");
   if (modoOtif) consulta.searchParams.set("visao", "otif");
   entrada.querySelector("#consulta-publica").href = consulta.href;
@@ -1810,6 +1811,10 @@ function criarNotificacoesReuniao(cliente, link) {
 
     const {data: perfil, error} = await cliente.rpc("mapa_perfil");
     if (error) throw new Error("Não foi possível verificar o perfil. Tente novamente.");
+    if (abrirControle && (perfil === "admin" || perfil === "operacao")) {
+      location.replace("controle.html");
+      return;
+    }
     if (perfil === "operacao") {
       retornoLogin.textContent = "Abrindo a página de apontamentos…";
       location.replace(consulta.href);

@@ -472,6 +472,9 @@ body { border-top: 6px solid var(--accent); }
 #acoes-importacao { flex: 0 0 100%; }
 .botoes-importacao { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .botoes-importacao button:disabled { opacity: .5; cursor: not-allowed; }
+#uploadBtn { background: #b91c1c; color: #fff; border-color: #b91c1c; font-weight: 600; }
+#uploadBtn:hover:not(:disabled) { background: #991b1b; }
+#perfil-controle { margin: 0; }
 #resumo-importacao { margin: 0; padding-left: 20px; overflow-wrap: anywhere; }
 #resumo-importacao:not(:empty) { margin: 8px 0; }
 #estado-controle { margin: 12px 0; }
@@ -480,7 +483,10 @@ body { border-top: 6px solid var(--accent); }
   .wrapper { padding: 12px; }
   .header-actions, .filter-bar { min-width: 0; }
 }
-@media print { .abas-area, #acoes-importacao, #estado-controle, #entrar-controle { display: none !important; } }
+@media print {
+  .abas-area, #acoes-importacao, #estado-controle, #entrar-controle,
+  #perfil-controle, #trocar-conta-controle, #tentar-controle { display: none !important; }
+}
 </style>
 </head>
 <body>
@@ -502,10 +508,6 @@ body { border-top: 6px solid var(--accent); }
     <a href="indicadores.html">Indicadores</a>
     <a href="controle.html" aria-current="page">Controle</a>
   </nav>
-  <p id="estado-controle" role="status">Verificando acesso…</p>
-  <a id="entrar-controle" href="index.html" hidden>Entrar no mapa</a>
-  <div id="conteudo-controle" hidden>
-
   <!-- Header -->
   <div class="header">
     <h1>Controle de <span>Produção Diária</span></h1>
@@ -515,6 +517,8 @@ body { border-top: 6px solid var(--accent); }
         <span id="themeLabel">Escuro</span>
       </button>
     </div>
+    <p id="perfil-controle" hidden>Perfil de operação. A importação de planilhas está disponível para a administração.</p>
+    <button type="button" class="theme-btn" id="trocar-conta-controle" hidden>Trocar de conta</button>
     <div id="acoes-importacao" hidden>
       <div class="botoes-importacao">
         <input type="file" id="planilhasControle" accept=".xlsx,.xls" multiple hidden onchange="analisarPlanilhasControle(this)">
@@ -530,6 +534,10 @@ body { border-top: 6px solid var(--accent); }
     </div>
   </div>
 
+  <p id="estado-controle" role="status">Verificando acesso…</p>
+  <a id="entrar-controle" href="index.html?destino=controle" hidden>Entrar para acessar o Controle</a>
+  <button type="button" class="theme-btn" id="tentar-controle" hidden>Tentar carregar novamente</button>
+  <div id="conteudo-controle" hidden>
   <!-- Top Filter Bar -->
   <div class="filter-bar">
     <div class="filter-group">
@@ -695,6 +703,7 @@ const clienteControle = window.supabase?.createClient(
 let sessaoControle;
 let versaoAcessoControle = 0;
 let revisaoControle;
+let perfilControle;
 let podeImportar = false;
 let salvandoControle = false;
 let lendoPlanilhas = false;
@@ -742,10 +751,11 @@ function toggleTheme() {
   html.setAttribute('data-theme', dark ? 'light' : 'dark');
   document.getElementById('themeIcon').textContent = dark ? '🌙' : '☀️';
   document.getElementById('themeLabel').textContent = dark ? 'Escuro' : 'Claro';
-  localStorage.setItem('theme', dark ? 'light' : 'dark');
+  try { localStorage.setItem('theme', dark ? 'light' : 'dark'); } catch {}
 }
 (function() {
-  const saved = localStorage.getItem('theme');
+  let saved;
+  try { saved = localStorage.getItem('theme'); } catch {}
   if (saved === 'dark') {
     document.documentElement.setAttribute('data-theme','dark');
     document.getElementById('themeIcon').textContent = '☀️';
@@ -975,15 +985,20 @@ function normalizarParadasDaNuvem(registros) {
 }
 
 async function carregarDadosDaNuvem(sessao) {
-  if (sessao && sessaoControle?.user.id === sessao.user.id && revisaoControle !== undefined) return;
+  if (sessao && sessaoControle?.user.id === sessao.user.id && perfilControle) return;
   const versao = ++versaoAcessoControle;
   const estado = document.getElementById('estado-controle');
   const conteudo = document.getElementById('conteudo-controle');
   const abas = document.getElementById('abas-controle');
   const entrar = document.getElementById('entrar-controle');
+  const acoes = document.getElementById('acoes-importacao');
+  const perfilAtivo = document.getElementById('perfil-controle');
+  const trocarConta = document.getElementById('trocar-conta-controle');
+  const tentar = document.getElementById('tentar-controle');
 
   sessaoControle = sessao;
   revisaoControle = undefined;
+  perfilControle = undefined;
   podeImportar = false;
   salvandoControle = false;
   lendoPlanilhas = false;
@@ -991,7 +1006,7 @@ async function carregarDadosDaNuvem(sessao) {
   hideTip();
   document.getElementById('modalConteudo').replaceChildren();
   tip.replaceChildren();
-  conteudo.hidden = abas.hidden = true;
+  conteudo.hidden = abas.hidden = acoes.hidden = perfilAtivo.hidden = trocarConta.hidden = tentar.hidden = true;
   estado.hidden = false;
   entrar.hidden = Boolean(sessao);
   DADOS_BRUTOS = [];
@@ -1002,6 +1017,9 @@ async function carregarDadosDaNuvem(sessao) {
   Object.keys(chartDataStore).forEach(chave => delete chartDataStore[chave]);
   conteudo.querySelectorAll('.chart-container, .kpi-grid, #tabelaOEE').forEach(elemento => elemento.replaceChildren());
   lotesPendentes = null;
+  document.getElementById('resumo-importacao').replaceChildren();
+  document.getElementById('syncStatus').textContent = '';
+  habilitarBotaoAtualizar();
 
   if (!sessao) {
     estado.textContent = 'Entre com sua conta para abrir o Controle de Produção.';
@@ -1015,16 +1033,36 @@ async function carregarDadosDaNuvem(sessao) {
     if (erroPerfil) throw erroPerfil;
     if (perfil !== 'admin' && perfil !== 'operacao') {
       estado.textContent = 'Esta conta ainda não tem acesso ao Controle.';
-      entrar.hidden = false;
+      trocarConta.hidden = false;
       return;
     }
 
+    perfilControle = perfil;
     podeImportar = perfil === 'admin';
-    for (const link of abas.querySelectorAll('[data-area]')) {
-      link.href = (podeImportar ? 'index.html' : 'publico.html') + '?area=' + link.dataset.area;
-    }
-    abas.hidden = false;
+  } catch {
+    if (versao !== versaoAcessoControle) return;
+    estado.textContent = 'Não foi possível verificar o perfil. Tente carregar novamente.';
+    tentar.hidden = false;
+    return;
+  }
 
+  for (const link of abas.querySelectorAll('[data-area]')) {
+    link.href = (podeImportar ? 'index.html' : 'publico.html') + '?area=' + link.dataset.area;
+  }
+  abas.hidden = false;
+  acoes.hidden = !podeImportar;
+  perfilAtivo.hidden = trocarConta.hidden = podeImportar;
+  habilitarBotaoAtualizar();
+  await carregarPainelControle(versao);
+}
+
+async function carregarPainelControle(versao) {
+  const estado = document.getElementById('estado-controle');
+  const tentar = document.getElementById('tentar-controle');
+  tentar.hidden = true;
+  estado.hidden = false;
+  estado.textContent = 'Carregando dados do Controle…';
+  try {
     const {data, error} = await clienteControle.rpc('fabrica_controle_ler');
     if (versao !== versaoAcessoControle) return;
     if (error) throw error;
@@ -1035,19 +1073,40 @@ async function carregarDadosDaNuvem(sessao) {
       refugo: normalizarRefugoDaNuvem(data.dados.refugo),
       paradas: normalizarParadasDaNuvem(data.dados.paradas)
     });
-    document.getElementById('acoes-importacao').hidden = !podeImportar;
-    document.getElementById('resumo-importacao').replaceChildren();
-    document.getElementById('syncStatus').textContent = '';
     habilitarBotaoAtualizar();
     estado.hidden = true;
-    conteudo.hidden = false;
+    document.getElementById('conteudo-controle').hidden = false;
   } catch (erro) {
     if (versao !== versaoAcessoControle) return;
     estado.textContent = erro.code === 'PGRST202' || erro.code === '42883'
       ? 'O Controle aguarda a configuração do Supabase.'
-      : 'Não foi possível carregar o Controle. Atualize a página para tentar novamente.';
+      : 'Não foi possível carregar os dados do Controle.';
+    tentar.hidden = false;
   }
 }
+
+document.getElementById('tentar-controle').onclick = () => {
+  if (perfilControle) carregarPainelControle(versaoAcessoControle);
+  else carregarDadosDaNuvem(sessaoControle);
+};
+
+document.getElementById('trocar-conta-controle').onclick = async evento => {
+  const botao = evento.currentTarget;
+  const versao = versaoAcessoControle;
+  botao.disabled = true;
+  try {
+    const {error} = await clienteControle.auth.signOut({scope: 'local'});
+    if (error) throw error;
+    location.assign(document.getElementById('entrar-controle').href);
+  } catch {
+    if (versao !== versaoAcessoControle) return;
+    const estado = document.getElementById('estado-controle');
+    estado.textContent = 'Não foi possível sair desta conta. Tente novamente.';
+    estado.hidden = false;
+  } finally {
+    botao.disabled = false;
+  }
+};
 
 // ═══════════════════════ UPLOAD / ATUALIZAÇÃO VIA XLSX ═══════════════════════
 function normalizarTurno(valor) {
@@ -1373,7 +1432,7 @@ function aplicarNovosDados({ producao, refugo, paradas }) {
 function habilitarBotaoAtualizar() {
   const ocupado = !podeImportar || lendoPlanilhas || salvandoControle;
   document.getElementById('uploadBtn').disabled = ocupado;
-  document.getElementById('atualizarBtn').disabled = ocupado || !lotesPendentes;
+  document.getElementById('atualizarBtn').disabled = ocupado || revisaoControle === undefined || !lotesPendentes;
 }
 
 function resumoPlanilha(nomeArquivo, resultado) {
