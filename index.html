@@ -115,6 +115,10 @@
       border-radius: 999px; background: #c41225; color: #fff; border: 1px solid white;
       text-align: center; font: 700 11px/17px system-ui, sans-serif;
     }
+  .abas-principais {flex-wrap:wrap}
+  #mapa-admin:has(#area-mrp:not([hidden])) > :not(h1,nav,#area-mrp,dialog) {display:none!important}
+  #sair-mrp {float:right}
+  #conteudo-mrp {clear:both}
   </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
   <link rel="stylesheet" href="responsivo.css?v=menu-atualizado">
@@ -145,7 +149,13 @@
     <a href="reuniao.html" id="aba-reuniao">Reunião</a>
     <a href="controle.html">Controle</a>
     <a href="?visao=simulacao" id="aba-simulacao">Simulação</a>
+    <a href="?visao=mrp" id="aba-mrp">MRP</a>
   </nav>
+  <section id="area-mrp" hidden>
+    <button type="button" id="sair-mrp">Sair</button>
+    <p id="estado-mrp" role="status"></p>
+    <div id="conteudo-mrp"></div>
+  </section>
   <div id="programacao-area">
     <p>Produção de segunda a sábado. Turnos de 06:00 a 14:00 e de 14:00 a 22:00.</p>
     <p id="regras-area">Pausas de 10:00 a 10:40 e de 17:00 a 17:40. Setup de 30 minutos por OP e acréscimo de 15% no tempo de produção.</p>
@@ -224,7 +234,8 @@ if (modoSimulacao) {
   $("#importacao p").textContent = "Confirme para substituir as filas do rascunho pelos produtos da planilha.";
 }
 const nomeMaquina = i => (ehSopro ? "SOPRO " : "INJETORA ") + (i + 1);
-const abaAtual = modoSimulacao ? "simulacao" : areaAtual;
+const modoMRP = parametros.get("visao") === "mrp";
+const abaAtual = modoMRP ? "mrp" : modoSimulacao ? "simulacao" : areaAtual;
 $("#aba-" + abaAtual).setAttribute("aria-current", "page");
 document.title += (modoSimulacao ? " — Simulação de " : " — ") + nomeArea;
 const maquinas = Array.from({length: ehSopro ? 4 : 5}, (_, i) => nomeMaquina(i));
@@ -1742,7 +1753,44 @@ function criarNotificacoesReuniao(cliente, link) {
     }
   }
 
+  const conteudoMRP = document.getElementById("conteudo-mrp");
+  let geracaoMRP = 0;
+  async function abrirMRP() {
+    const versao = ++geracaoMRP;
+    document.title = "Mapa de Produção — MRP";
+    document.getElementById("area-mrp").hidden = false;
+    document.getElementById("sair-mrp").onclick = () => botaoSair.click();
+    const estado = document.getElementById("estado-mrp");
+    estado.textContent = "Carregando estruturas…";
+    try {
+      if (!window.XLSX || !window.fflate) throw Error();
+      const {data, error} = await cliente.from("mrp_estruturas").select("base_gzip").eq("id", 1).single();
+      if (versao !== geracaoMRP) return;
+      if (error || !data) throw Error();
+      const bytes = Uint8Array.from(atob(data.base_gzip), c => c.charCodeAt(0));
+      const base = JSON.parse(fflate.strFromU8(fflate.gunzipSync(bytes)));
+      const quadro = document.createElement("iframe");
+      quadro.title = "Necessidades de produção";
+      quadro.style.cssText = "width:100%;height:calc(100dvh - 175px);min-height:460px;border:0";
+      quadro.onload = () => {
+        if (versao !== geracaoMRP) return;
+        if (typeof quadro.contentWindow.iniciar !== "function") {
+          estado.textContent = "Não foi possível abrir o MRP. Recarregue a página.";
+          return;
+        }
+        quadro.contentWindow.iniciar(base);
+        estado.textContent = "";
+      };
+      quadro.src = "mrp.html";
+      conteudoMRP.replaceChildren(quadro);
+    } catch {
+      if (versao === geracaoMRP) estado.textContent = "Falha ao carregar as estruturas do MRP. Recarregue a página.";
+    }
+  }
+
   function exibirEntrada(texto) {
+    geracaoMRP++;
+    conteudoMRP.replaceChildren();
     notificacoes.ativar(undefined);
     sessao = undefined;
     cancelarConsultaMaterial();
@@ -1787,6 +1835,12 @@ function criarNotificacoesReuniao(cliente, link) {
     notificacoes.ativar(sessao.user.id);
     entrada.hidden = true;
     editor.hidden = false;
+    if (modoMRP) {
+      document.getElementById("programacao-area").hidden = true;
+      botaoSair.disabled = false;
+      await abrirMRP();
+      return;
+    }
     atualizarControles();
     if (modoSimulacao) {
       await abrirSimulacao();
