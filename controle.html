@@ -1173,7 +1173,7 @@ function corrigirMaquinaImportada(valor) {
   const partes = texto.match(/^([a-z]+?)(\d+)?$/);
   if (!partes) return null;
   const [, palavra, digitos] = partes;
-  const nomes = digitos ? ['injetora', 'sopro'] : ['rebarbacao', 'montagem', 'pu'];
+  const nomes = digitos ? ['injetora', 'sopro'] : ['rebarbacao', 'montagem', 'retrabalho', 'pu'];
   const abreviacoes = { inj: 'injetora', sop: 'sopro' };
   const nomeExato = Object.hasOwn(abreviacoes, palavra) ? abreviacoes[palavra] : palavra;
   const candidatos = nomes.includes(nomeExato)
