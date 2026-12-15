@@ -6,12 +6,55 @@ button{font:600 14px system-ui;color:#33343b;border:1px solid #dadbe0;background
 section{justify-content:space-between;flex-wrap:wrap;font-size:13px;color:#595e69}#msg{color:#964125}#msg:empty{display:none}div{overflow:auto;min-height:0;border-radius:12px;background:white;border:1px solid #dddfe4;box-shadow:0 4px 16px #19182808}table{border-spacing:0;width:100%;text-align:left;font-variant-numeric:tabular-nums}th,td{padding:11px 18px}th{position:sticky;top:0;background:#24252b;color:white;font-size:13px;font-weight:600}th:last-child{background:#b71b30}td{border-bottom:1px solid #ececf0;font-size:13px}td:first-child{white-space:nowrap;color:#575865;font-weight:500}td:nth-child(2){font-family:monospace}td:nth-child(3){min-width:270px}td:nth-child(4),th:nth-child(4){text-align:center}td:last-child,th:last-child{text-align:right}td:last-child{font-size:14px;font-weight:650}tbody tr:nth-child(even){background:#fafafc}tbody tr:hover{background:#ffeff1}
 aside{display:none;position:fixed;inset:10px;background:#fff8f9f5;border:3px dashed #c51d32;color:#aa1326;border-radius:16px;pointer-events:none;place-items:center;text-align:center;font-size:22px;font-weight:650;z-index:5}.drag aside{display:grid}
 @media(max-width:620px){body{padding:12px 0;gap:10px}button{font-size:12px;padding:9px;gap:4px}b{font-size:21px}b svg,button svg{display:none}td,th{padding:9px}nav{gap:5px}}
-nav{flex-wrap:wrap}#clear{color:#ab192b}@media(max-width:440px){nav b{width:100%}}</style><nav><b><svg viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>MRP</b>
+nav{flex-wrap:wrap}#clear{color:#ab192b}@media(max-width:440px){nav b{width:100%}}th input,th select{display:block;width:100%;box-sizing:border-box;border:1px solid transparent;border-radius:5px;padding:5px 6px;margin-top:5px;font:13px system-ui;background:white;color:#24252b}
+th input{min-width:96px}th label{display:block}th .range{display:flex;gap:4px}th .range input{min-width:70px}
+th :is(input,select).active{background:#ffe3e6;border-color:#ed5263}
+#resetFilters{padding:4px 9px;font-size:12px;color:#ac1427}#resetFilters[hidden]{display:none}
+#results{font-size:13px}#filters{display:flex;align-items:center;gap:8px}
+</style><nav><b><svg viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>MRP</b>
 <button id=clear><svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>Limpar tudo</button><button id=pick><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 15v6h18v-6"/></svg>Importar Excel</button><input type=file id=upload accept=".xlsx" hidden>
 <button id=save><svg viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M3 15v6h18v-6"/></svg>Exportar Excel</button></nav>
-<section><span id=hint>Arraste o plano de produção (.xlsx) para qualquer ponto da página.</span><span id=msg role=status></span></section><aside>Solte o Excel para atualizar o MRP</aside><div><table><thead><tr><th>Categoria<th>Código<th>Descrição<th>Unidade<th>Demanda</thead><tbody id=body></tbody></table></div>
+<section><span id=hint>Arraste o plano de produção (.xlsx) para qualquer ponto da página.</span><span id=filters><span id=results role=status></span><button id=resetFilters hidden>Limpar filtros</button></span><span id=msg role=status></span></section><aside>Solte o Excel para atualizar o MRP</aside><div><table><thead><tr><th><label>Categoria<select id=cat><option value="">Todas</option></select></label>
+<th><label>Código<input id=cod type=search placeholder="Buscar"></label>
+<th><label>Descrição<input id=desc type=search placeholder="Buscar descrição"></label>
+<th><label>Unidade<select id=unit><option value="">Todas</option></select></label>
+<th>Demanda<span class=range><input id=low inputmode=decimal aria-label="Demanda mínima" placeholder="Mín."><input id=high inputmode=decimal aria-label="Demanda máxima" placeholder="Máx."></span></thead><tbody id=body></tbody></table></div>
 <script>function iniciar(db){const XLSX=parent.XLSX,$=id=>document.getElementById(id),fmt=n=>n.toLocaleString('pt-BR',{maximumFractionDigits:10}),norm=v=>String(v??'').normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g,'')
 let rows=[],parents=[]
+const controls=['cat','cod','desc','unit','low','high'].map($)
+function limit(value, fallback){
+  const v=value.trim()
+  if(!v)return fallback
+  return Number(v.includes(',')?v.replaceAll('.','').replace(',','.'):v)
+}
+function filterRows(){
+  const [cat,code,desc,unit,low,high]=controls.map(el=>el.value.trim())
+  const min=limit(low,-Infinity),max=limit(high,Infinity)
+  let count=0
+  rows.forEach(([c,k,t,u,n],i)=>{
+    const visible=(!cat||cat===c)&&norm(k).includes(norm(code))&&norm(t).includes(norm(desc))&&
+      (!unit||unit===u)&&n>=min&&n<=max
+    $('body').rows[i].hidden=!visible
+    if(visible)count++
+  })
+  controls.forEach(el=>el.classList.toggle('active',!!el.value))
+  const active=controls.some(el=>el.value)
+  $('resetFilters').hidden=!active
+  $('results').textContent=!active?'':!(min<=max)?'Confira os limites da demanda':count+' de '+rows.length+' itens · Excel completo'
+  $('body').closest('div').scrollTop=0
+}
+function resetFilters(){
+  for(const [id,i] of [['cat',0],['unit',3]]){
+    const el=$(id)
+    el.options.length=1
+    for(const value of [...new Set(rows.map(r=>r[i]))].sort())el.add(new Option(value,value))
+  }
+  controls.forEach(el=>{el.value='';el.disabled=!rows.length})
+  filterRows()
+}
+controls.forEach(el=>el.oninput=filterRows)
+$('resetFilters').onclick=resetFilters
+resetFilters()
 function group(c,t,u){
 let x=norm(t)
 if(c.startsWith('109')||u==='H')return ['Serviços',t]
@@ -57,7 +100,7 @@ parents=[...plan.values()].filter(([c])=>c.startsWith('104')).sort((a,b)=>a[0].l
 rows=[...prod.values(),...mat.values()].map(([c,t,u,n])=>[group(c,t,u)[0],c,t,u,+n.toFixed(10)]).sort((a,b)=>a[0].localeCompare(b[0],'pt')||a[2].localeCompare(b[2],'pt'))
 $('body').replaceChildren()
 for(let row of rows){let tr=$('body').insertRow();for(let x of row)tr.insertCell().textContent=typeof x==='number'?x.toLocaleString('pt-BR',{maximumFractionDigits:6}):x}
-$('body').closest('div').scrollTop=0
+resetFilters()
 $('save').disabled=!rows.length&&!parents.length
 $('msg').textContent=issues.length?issues.length+' linhas inválidas fora do cálculo':rows.length?'':'Sem demanda positiva'
 $('msg').title=issues.map(r=>r.join(' · ')).join('\n')
@@ -73,7 +116,7 @@ try{let buffer=await f.arrayBuffer();if(id!==version)return;if(!/\.xlsx$/i.test(
 for(let n of w.SheetNames){data=parse(XLSX.utils.sheet_to_json(w.Sheets[n],{header:1,defval:null}));if(data)break}
 if(!data)throw Error()
 calc(data,f.name);$("hint").textContent=f.name+" · "+rows.length+" itens · Arraste outro Excel para atualizar."
-}catch(err){console.error(err);if(id!==version)return;$("hint").textContent="Arraste um plano de produção (.xlsx) para a página.";$("msg").title="";parents=[];rows=[];$('body').replaceChildren();$('save').disabled=true;$('msg').textContent='Confira as colunas Código, Descrição e Qtd a Produzir.'}}
+}catch(err){console.error(err);if(id!==version)return;$("hint").textContent="Arraste um plano de produção (.xlsx) para a página.";$("msg").title="";parents=[];rows=[];$('body').replaceChildren();resetFilters();$('save').disabled=true;$('msg').textContent='Confira as colunas Código, Descrição e Qtd a Produzir.'}}
 $('pick').onclick=()=>$('upload').click();$('upload').onchange=e=>{load(e.target.files[0]);e.target.value=''}
 
 let depth=0
@@ -84,7 +127,7 @@ document.ondragleave=()=>{if(--depth<=0)clearDrag()}
 document.ondragend=clearDrag
 document.ondrop=e=>{e.preventDefault();clearDrag();let files=e.dataTransfer.files;if(files.length===1)load(files[0]);else alert('Arraste um arquivo Excel por vez.')}
 $('clear').onclick=()=>{
- version++;clearDrag();parents=[];rows=[];$('body').replaceChildren();$('upload').value=''
+ version++;clearDrag();parents=[];rows=[];$('body').replaceChildren();resetFilters();$('upload').value=''
  $('save').disabled=true;$('msg').textContent='';$('msg').title=''
  $('hint').textContent='MRP vazio. Arraste uma planilha (.xlsx) para a página ou clique em Importar Excel.'
 }
