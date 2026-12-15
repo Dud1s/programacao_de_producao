@@ -290,9 +290,3 @@ dialog {
     overflow-wrap: anywhere;
   }
 }
-
-@media (max-width: 640px) {
-  #mapa-admin .abas-principais {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
