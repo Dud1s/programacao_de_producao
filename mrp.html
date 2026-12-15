@@ -14,7 +14,7 @@ th :is(input,select).active{background:#ffe3e6;border-color:#ed5263}
 </style><nav><b><svg viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>MRP</b>
 <button id=clear><svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>Limpar tudo</button><button id=pick><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 15v6h18v-6"/></svg>Importar Excel</button><input type=file id=upload accept=".xlsx" hidden>
 <button id=save><svg viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M3 15v6h18v-6"/></svg>Exportar Excel</button></nav>
-<section><span id=hint>Arraste o plano de produção (.xlsx) para qualquer ponto da página.</span><span id=filters><span id=results role=status></span><button id=resetFilters hidden>Limpar filtros</button></span><span id=msg role=status></span></section><aside>Solte o Excel para atualizar o MRP</aside><div><table><thead><tr><th><label>Categoria<select id=cat><option value="">Todas</option></select></label>
+<section><span id=hint>Arraste o plano de produção (.xlsx) para qualquer ponto da página.</span><span id=filters><span id=results role=status></span><button id=resetFilters hidden>Limpar filtros</button></span><details id=review hidden><summary id=msg role=status style="cursor:pointer"></summary><pre id=notes style="max-height:110px;overflow:auto;white-space:pre-wrap"></pre></details></section><aside>Solte o Excel para atualizar o MRP</aside><div><table><thead><tr><th><label>Categoria<select id=cat><option value="">Todas</option></select></label>
 <th><label>Código<input id=cod type=search placeholder="Buscar"></label>
 <th><label>Descrição<input id=desc type=search placeholder="Buscar descrição"></label>
 <th><label>Unidade<select id=unit><option value="">Todas</option></select></label>
@@ -35,6 +35,11 @@ function filterRows(){
   const active=controls.some(el=>el.value)
   $('resetFilters').hidden=!active
   $('results').textContent=!active?'':count+' de '+rows.length+' itens · Excel completo'
+  if(active && !count && /^\d{8}$/.test(code)){
+    const inPlan=rows.some(r=>r[1]===code)
+    const uses=Object.keys(db).filter(k=>db[k][2].some(r=>r[0]===code))
+    $('results').textContent=inPlan?'Revise os outros filtros':uses.length?'Sem demanda no plano · usado em '+uses.slice(0,4).join(', ')+(uses.length>4?'…':''):'Código ausente das estruturas em uso'
+  }
   $('body').closest('div').scrollTop=0
 }
 function resetFilters(){
@@ -83,6 +88,8 @@ let b=Object.hasOwn(db,c)?db[c]:null
 if(!b?.[2].length){missing+=q;issues.push([c,t,b?'Estrutura vazia':'Sem cadastro',q]);continue}
 let tree={1:c};for(let [k,desc,v,u,l] of b[2]){
 let make=k.startsWith('103')
+if(make&&u==='ML'&&v>=1)issues.push([c,k,'Confirmar escala em ML',v]);
+if(!v)issues.push([c,k,'Quantidade zero na estrutura']);
 if(make&&u==='ML'){u='PC';v*=1000}
 let n=q*v/b[0]
 add(make?prod:mat,k,desc,u,n)
@@ -96,8 +103,8 @@ $('body').replaceChildren()
 for(let row of rows){let tr=$('body').insertRow();for(let x of row)tr.insertCell().textContent=typeof x==='number'?x.toLocaleString('pt-BR',{maximumFractionDigits:6}):x}
 resetFilters()
 $('save').disabled=!rows.length&&!parents.length
-$('msg').textContent=issues.length?issues.length+' linhas inválidas fora do cálculo':rows.length?'':'Sem demanda positiva'
-$('msg').title=issues.map(r=>r.join(' · ')).join('\n')
+$('msg').textContent=issues.length?issues.length+' pontos a conferir · ver detalhes':rows.length?'':'Sem demanda positiva'
+$('review').open=false;$('review').hidden=!issues.length&&!!rows.length;$('notes').textContent=issues.map(r=>r.join(' · ')).join('\n')
 }
 $('save').onclick=()=>{
 let w=XLSX.utils.book_new(),s=XLSX.utils.aoa_to_sheet([['Grupo','Código','Descrição','CODEST','Qtd a Produzir'],...parents,[],['Categoria','Código','Descrição','Unidade','Demanda'],...rows])
@@ -110,7 +117,7 @@ try{let buffer=await f.arrayBuffer();if(id!==version)return;if(!/\.xlsx$/i.test(
 for(let n of w.SheetNames){data=parse(XLSX.utils.sheet_to_json(w.Sheets[n],{header:1,defval:null}));if(data)break}
 if(!data)throw Error()
 calc(data,f.name);$("hint").textContent=f.name+" · "+rows.length+" itens · Arraste outro Excel para atualizar."
-}catch(err){console.error(err);if(id!==version)return;$("hint").textContent="Arraste um plano de produção (.xlsx) para a página.";$("msg").title="";parents=[];rows=[];$('body').replaceChildren();resetFilters();$('save').disabled=true;$('msg').textContent='Confira as colunas Código, Descrição e Qtd a Produzir.'}}
+}catch(err){console.error(err);if(id!==version)return;$("hint").textContent="Arraste um plano de produção (.xlsx) para a página.";$("review").hidden=false;$("notes").textContent="";parents=[];rows=[];$('body').replaceChildren();resetFilters();$('save').disabled=true;$('msg').textContent='Confira as colunas Código, Descrição e Qtd a Produzir.'}}
 $('pick').onclick=()=>$('upload').click();$('upload').onchange=e=>{load(e.target.files[0]);e.target.value=''}
 
 let depth=0
@@ -122,7 +129,7 @@ document.ondragend=clearDrag
 document.ondrop=e=>{e.preventDefault();clearDrag();let files=e.dataTransfer.files;if(files.length===1)load(files[0]);else alert('Arraste um arquivo Excel por vez.')}
 $('clear').onclick=()=>{
  version++;clearDrag();parents=[];rows=[];$('body').replaceChildren();resetFilters();$('upload').value=''
- $('save').disabled=true;$('msg').textContent='';$('msg').title=''
+ $('save').disabled=true;$('msg').textContent='';$('review').hidden=true;$('notes').textContent=''
  $('hint').textContent='MRP vazio. Arraste uma planilha (.xlsx) para a página ou clique em Importar Excel.'
 }
 $("save").disabled=true;}</script></html>
