@@ -1,0 +1,91 @@
+<!doctype html><html lang=pt-BR><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>MRP | Produção</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;width:min(95%,1340px);background:#f6f6f8;color:#24252c;font:14px/1.4 system-ui;display:flex;flex-direction:column;height:100dvh;padding:24px 0;gap:14px}
+nav,section,button,b{display:flex;align-items:center;gap:10px}b{margin-right:auto;font-size:26px;letter-spacing:-1px}b svg{background:#c91e33;border-radius:10px;padding:7px;width:38px;height:38px;color:white}svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+button{font:600 14px system-ui;color:#33343b;border:1px solid #dadbe0;background:white;padding:11px 16px;border-radius:9px;cursor:pointer}button:hover{background:#fff1f2;border-color:#ca2438}#save{color:white;background:#c51d32;border-color:#c51d32}#save:hover{background:#a81729}button:disabled{opacity:.5}
+section{justify-content:space-between;flex-wrap:wrap;font-size:13px;color:#595e69}#msg{color:#964125}#msg:empty{display:none}div{overflow:auto;min-height:0;border-radius:12px;background:white;border:1px solid #dddfe4;box-shadow:0 4px 16px #19182808}table{border-spacing:0;width:100%;text-align:left;font-variant-numeric:tabular-nums}th,td{padding:11px 18px}th{position:sticky;top:0;background:#24252b;color:white;font-size:13px;font-weight:600}th:last-child{background:#b71b30}td{border-bottom:1px solid #ececf0;font-size:13px}td:first-child{white-space:nowrap;color:#575865;font-weight:500}td:nth-child(2){font-family:monospace}td:nth-child(3){min-width:270px}td:nth-child(4),th:nth-child(4){text-align:center}td:last-child,th:last-child{text-align:right}td:last-child{font-size:14px;font-weight:650}tbody tr:nth-child(even){background:#fafafc}tbody tr:hover{background:#ffeff1}
+aside{display:none;position:fixed;inset:10px;background:#fff8f9f5;border:3px dashed #c51d32;color:#aa1326;border-radius:16px;pointer-events:none;place-items:center;text-align:center;font-size:22px;font-weight:650;z-index:5}.drag aside{display:grid}
+@media(max-width:620px){body{padding:12px 0;gap:10px}button{font-size:12px;padding:9px;gap:4px}b{font-size:21px}b svg,button svg{display:none}td,th{padding:9px}nav{gap:5px}}
+nav{flex-wrap:wrap}#clear{color:#ab192b}@media(max-width:440px){nav b{width:100%}}</style><nav><b><svg viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>MRP</b>
+<button id=clear><svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>Limpar tudo</button><button id=pick><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 15v6h18v-6"/></svg>Importar Excel</button><input type=file id=upload accept=".xlsx" hidden>
+<button id=save><svg viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M3 15v6h18v-6"/></svg>Exportar Excel</button></nav>
+<section><span id=hint>Arraste o plano de produção (.xlsx) para qualquer ponto da página.</span><span id=msg role=status></span></section><aside>Solte o Excel para atualizar o MRP</aside><div><table><thead><tr><th>Categoria<th>Código<th>Descrição<th>Unidade<th>Demanda</thead><tbody id=body></tbody></table></div>
+<script>function iniciar(db){const XLSX=parent.XLSX,$=id=>document.getElementById(id),fmt=n=>n.toLocaleString('pt-BR',{maximumFractionDigits:10}),norm=v=>String(v??'').normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g,'')
+let rows=[],parents=[]
+function group(c,t,u){
+let x=norm(t)
+if(c.startsWith('109')||u==='H')return ['Serviços',t]
+if(x.startsWith('caixa'))return ['Caixas',t];if(x.startsWith('paraf'))return ['Parafusos',t];if(x.includes('solufilme'))return ['Filmes','Filme '+x.match(/(\d+)mm/)[1]+' mm']
+if(c.startsWith('103')&&x.startsWith('preparado'))return ['Preparados',t]
+if(c.startsWith('102'))return ['Embalagens',t]
+if(c.startsWith('103')||/^(paraf|kit|porca|arruela|bucha|rebite|pino|tampa|anel|mola|suporte|encaixe)/.test(x)||['PC','UN','CT'].includes(u))return ['Componentes',t]
+let name=x.startsWith('polipropileno')?'PP (polipropileno)':x.startsWith('poliuretano')?'Poliuretano':x.startsWith('isocianato')?'Isocianato':x.startsWith('polietileno')?'Polietileno':t
+return ['Matérias-primas',name]
+}
+function parse(a){
+for(let i=0;i<a.length;i++){
+let h=a[i].map(norm),idx=[h.indexOf('codigo'),h.indexOf('descricao'),h.findIndex(x=>/^(qtd|qtde|quantidade)aproduzir$/.test(x))]
+if(idx.every(j=>j>=0))return a.slice(i+1).map(r=>idx.map(j=>r[j]))
+}}
+function calc(data,name){
+let plan=new Map(),prod=new Map(),direct=new Map(),mat=new Map(),issues=[],trace=[],total=0,missing=0
+for(let [code,t,q] of data){
+let c=String(code??'').trim()
+if(!c&&!t&&!q||/^total( geral)?$/i.test(c||t))continue
+if(typeof q==='string'){q=q.trim();if(q.includes(',')||/^\d{1,3}(\.\d{3})+$/.test(q))q=q.replaceAll('.','').replace(',','.')}
+if(!c||q==null||q===''||!Number.isFinite(+q)||+q<0){issues.push([c,t,'Verificar código ou quantidade',q??'']);continue}
+if(+q===0)continue
+if(!c.startsWith('104')||!db[c]?.[2]?.length)continue
+total+=+q
+if(!plan.has(c))plan.set(c,[c,t,0])
+plan.get(c)[2]+=+q
+}
+function add(m,c,t,u,n){let k=c+'|'+u;if(!m.has(k))m.set(k,[c,t,u,0]);m.get(k)[3]+=n}
+for(let [c,t,q] of plan.values()){
+let b=Object.hasOwn(db,c)?db[c]:null
+if(!b?.[2].length){missing+=q;issues.push([c,t,b?'Estrutura vazia':'Sem cadastro',q]);continue}
+let tree={1:c};for(let [k,desc,v,u,l] of b[2]){
+let make=k.startsWith('103')
+if(make&&u==='ML'){u='PC';v*=1000}
+let n=q*v/b[0]
+add(make?prod:mat,k,desc,u,n)
+if(make&&l===2)add(direct,k,desc,u,n)
+tree[l]=k;trace.push([c,b[1],q,b[0],tree[l-1],k,desc,l,v,u,n])
+}}
+
+parents=[...plan.values()].filter(([c])=>c.startsWith('104')).sort((a,b)=>a[0].localeCompare(b[0])).map(([c,t,q])=>['Produção 104',c,t,String(db[c][1]),q])
+rows=[...prod.values(),...mat.values()].map(([c,t,u,n])=>[group(c,t,u)[0],c,t,u,+n.toFixed(10)]).sort((a,b)=>a[0].localeCompare(b[0],'pt')||a[2].localeCompare(b[2],'pt'))
+$('body').replaceChildren()
+for(let row of rows){let tr=$('body').insertRow();for(let x of row)tr.insertCell().textContent=typeof x==='number'?x.toLocaleString('pt-BR',{maximumFractionDigits:6}):x}
+$('body').closest('div').scrollTop=0
+$('save').disabled=!rows.length&&!parents.length
+$('msg').textContent=issues.length?issues.length+' linhas inválidas fora do cálculo':rows.length?'':'Sem demanda positiva'
+$('msg').title=issues.map(r=>r.join(' · ')).join('\n')
+}
+$('save').onclick=()=>{
+let w=XLSX.utils.book_new(),s=XLSX.utils.aoa_to_sheet([['Grupo','Código','Descrição','CODEST','Qtd a Produzir'],...parents,[],['Categoria','Código','Descrição','Unidade','Demanda'],...rows])
+s['!cols']=[21,16,85,19,22].map(wch=>({wch}))
+XLSX.utils.book_append_sheet(w,s,'MRP');XLSX.writeFile(w,'MRP.xlsx')}
+let version=0;async function load(f){
+if(!f)return
+let id=++version;$('hint').textContent='Lendo o plano…';$('save').disabled=true
+try{let buffer=await f.arrayBuffer();if(id!==version)return;if(!/\.xlsx$/i.test(f.name))throw Error();let w=XLSX.read(new parent.Uint8Array(buffer),{type:"array"}),data
+for(let n of w.SheetNames){data=parse(XLSX.utils.sheet_to_json(w.Sheets[n],{header:1,defval:null}));if(data)break}
+if(!data)throw Error()
+calc(data,f.name);$("hint").textContent=f.name+" · "+rows.length+" itens · Arraste outro Excel para atualizar."
+}catch(err){console.error(err);if(id!==version)return;$("hint").textContent="Arraste um plano de produção (.xlsx) para a página.";$("msg").title="";parents=[];rows=[];$('body').replaceChildren();$('save').disabled=true;$('msg').textContent='Confira as colunas Código, Descrição e Qtd a Produzir.'}}
+$('pick').onclick=()=>$('upload').click();$('upload').onchange=e=>{load(e.target.files[0]);e.target.value=''}
+
+let depth=0
+function clearDrag(){depth=0;document.body.classList.remove('drag')}
+document.ondragenter=e=>{if(!Array.from(e.dataTransfer.types).includes('Files'))return;e.preventDefault();depth++;document.body.classList.add('drag')}
+document.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='copy'}
+document.ondragleave=()=>{if(--depth<=0)clearDrag()}
+document.ondragend=clearDrag
+document.ondrop=e=>{e.preventDefault();clearDrag();let files=e.dataTransfer.files;if(files.length===1)load(files[0]);else alert('Arraste um arquivo Excel por vez.')}
+$('clear').onclick=()=>{
+ version++;clearDrag();parents=[];rows=[];$('body').replaceChildren();$('upload').value=''
+ $('save').disabled=true;$('msg').textContent='';$('msg').title=''
+ $('hint').textContent='MRP vazio. Arraste uma planilha (.xlsx) para a página ou clique em Importar Excel.'
+}
+$("save").disabled=true;}</script></html>
