@@ -149,7 +149,7 @@
     <a href="reuniao.html" id="aba-reuniao">Reunião</a>
     <a href="controle.html">Controle</a>
     <a href="?visao=simulacao" id="aba-simulacao">Simulação</a>
-    <a href="?visao=mrp&v=49864210" id="aba-mrp">MRP</a>
+    <a href="?visao=mrp&v=6e11ebce" id="aba-mrp">MRP</a>
   </nav>
   <section id="area-mrp" hidden>
     <button type="button" id="sair-mrp">Sair</button>
@@ -1781,7 +1781,7 @@ function criarNotificacoesReuniao(cliente, link) {
         quadro.contentWindow.iniciar(base);
         estado.textContent = "";
       };
-      quadro.src = "mrp.html?v=49864210";
+      quadro.src = "mrp.html?v=6e11ebce";
       conteudoMRP.replaceChildren(quadro);
     } catch {
       if (versao === geracaoMRP) estado.textContent = "Falha ao carregar as estruturas do MRP. Recarregue a página.";
