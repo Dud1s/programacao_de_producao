@@ -469,15 +469,18 @@ body { border-top: 6px solid var(--accent); }
 }
 .abas-area a[aria-current] { background: var(--accent); color: white; }
 .abas-area.abas-principais { z-index: 2000; background: var(--bg); }
-#acoes-importacao { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#acoes-importacao { flex: 0 0 100%; }
+.botoes-importacao { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.botoes-importacao button:disabled { opacity: .5; cursor: not-allowed; }
+#resumo-importacao { margin: 0; padding-left: 20px; overflow-wrap: anywhere; }
+#resumo-importacao:not(:empty) { margin: 8px 0; }
 #estado-controle { margin: 12px 0; }
 #tabelaOEE { overflow-x: auto; }
 @media (max-width: 640px) {
   .wrapper { padding: 12px; }
   .header-actions, .filter-bar { min-width: 0; }
-  #acoes-importacao { width: 100%; }
 }
-@media print { .abas-area, #estado-controle, #entrar-controle { display: none !important; } }
+@media print { .abas-area, #acoes-importacao, #estado-controle, #entrar-controle { display: none !important; } }
 </style>
 </head>
 <body>
@@ -507,38 +510,23 @@ body { border-top: 6px solid var(--accent); }
   <div class="header">
     <h1>Controle de <span>Produção Diária</span></h1>
     <div class="header-actions">
-      <div id="acoes-importacao" hidden>
-      <input type="file" id="xlsxUploadProducao" accept=".xlsx,.xls" style="display:none" onchange="handleXlsxUploadProducao(event)">
-      <button class="theme-btn" id="uploadBtnProducao" onclick="document.getElementById('xlsxUploadProducao').click()">
-        <span class="theme-icon">📁</span>
-        <span>Carregar XLSX Produção</span>
-      </button>
-      <span class="upload-status" id="uploadStatusProducao"></span>
-
-      <input type="file" id="xlsxUploadRefugo" accept=".xlsx,.xls" style="display:none" onchange="handleXlsxUploadRefugo(event)">
-      <button class="theme-btn" id="uploadBtnRefugo" onclick="document.getElementById('xlsxUploadRefugo').click()">
-        <span class="theme-icon">🗑️</span>
-        <span>Carregar XLSX Refugo</span>
-      </button>
-      <span class="upload-status" id="uploadStatusRefugo"></span>
-
-      <input type="file" id="xlsxUploadParadas" accept=".xlsx,.xls" style="display:none" onchange="handleXlsxUploadParadas(event)">
-      <button class="theme-btn" id="uploadBtnParadas" onclick="document.getElementById('xlsxUploadParadas').click()">
-        <span class="theme-icon">⏸️</span>
-        <span>Carregar XLSX Paradas</span>
-      </button>
-      <span class="upload-status" id="uploadStatusParadas"></span>
-
-      <button class="theme-btn" id="atualizarBtn" onclick="atualizarDashboard()" disabled style="opacity:.5;cursor:not-allowed">
-        <span class="theme-icon">🔄</span>
-        <span>Salvar no Supabase</span>
-      </button>
-      </div>
-      <span class="upload-status" id="syncStatus" role="status"></span>
       <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">
         <span class="theme-icon" id="themeIcon">🌙</span>
         <span id="themeLabel">Escuro</span>
       </button>
+    </div>
+    <div id="acoes-importacao" hidden>
+      <div class="botoes-importacao">
+        <input type="file" id="planilhasControle" accept=".xlsx,.xls" multiple hidden onchange="analisarPlanilhasControle(this)">
+        <button type="button" class="theme-btn" id="uploadBtn" onclick="document.getElementById('planilhasControle').click()">
+          Importar planilhas
+        </button>
+        <button type="button" class="theme-btn" id="atualizarBtn" onclick="atualizarDashboard()" disabled>
+          Salvar no Supabase
+        </button>
+      </div>
+      <ul id="resumo-importacao" class="upload-status" aria-label="Resultado da análise das planilhas"></ul>
+      <p id="syncStatus" class="upload-status" role="status"></p>
     </div>
   </div>
 
@@ -709,7 +697,8 @@ let versaoAcessoControle = 0;
 let revisaoControle;
 let podeImportar = false;
 let salvandoControle = false;
-let uploadsEmLeitura = 0;
+let lendoPlanilhas = false;
+let lotesPendentes = null;
 let DADOS_BRUTOS = [];
 let REFUGO_BRUTOS = [];
 
@@ -997,7 +986,7 @@ async function carregarDadosDaNuvem(sessao) {
   revisaoControle = undefined;
   podeImportar = false;
   salvandoControle = false;
-  uploadsEmLeitura = 0;
+  lendoPlanilhas = false;
   fecharModal();
   hideTip();
   document.getElementById('modalConteudo').replaceChildren();
@@ -1012,7 +1001,7 @@ async function carregarDadosDaNuvem(sessao) {
   dadosFiltrados = refugoFiltrado = paradasFiltrado = [];
   Object.keys(chartDataStore).forEach(chave => delete chartDataStore[chave]);
   conteudo.querySelectorAll('.chart-container, .kpi-grid, #tabelaOEE').forEach(elemento => elemento.replaceChildren());
-  dadosPendentesProducao = dadosPendentesRefugo = dadosPendentesParadas = null;
+  lotesPendentes = null;
 
   if (!sessao) {
     estado.textContent = 'Entre com sua conta para abrir o Controle de Produção.';
@@ -1047,9 +1036,8 @@ async function carregarDadosDaNuvem(sessao) {
       paradas: normalizarParadasDaNuvem(data.dados.paradas)
     });
     document.getElementById('acoes-importacao').hidden = !podeImportar;
-    for (const id of ['uploadStatusProducao', 'uploadStatusRefugo', 'uploadStatusParadas', 'syncStatus']) {
-      document.getElementById(id).textContent = '';
-    }
+    document.getElementById('resumo-importacao').replaceChildren();
+    document.getElementById('syncStatus').textContent = '';
     habilitarBotaoAtualizar();
     estado.hidden = true;
     conteudo.hidden = false;
@@ -1062,20 +1050,13 @@ async function carregarDadosDaNuvem(sessao) {
 }
 
 // ═══════════════════════ UPLOAD / ATUALIZAÇÃO VIA XLSX ═══════════════════════
-// Os uploads de Produção e Refugo são independentes ao carregar, mas o botão
-// "Atualizar" aplica ambos juntos e recalcula filtros compartilhados
-// (lista de máquinas e período de datas) considerando os dois datasets.
-let dadosPendentesProducao = null; // produção lida do XLSX, aguardando confirmação
-let dadosPendentesRefugo = null;   // refugo lido do XLSX, aguardando confirmação
-let dadosPendentesParadas = null;  // paradas lidas do XLSX, aguardando confirmação
-
 function normalizarTurno(valor) {
   const texto = String(valor ?? '').trim();
   const turno = texto.match(/^([1-3])(?:\s*[°º])?(?:\s+turno)?$/i);
   return turno ? turno[1] + '°' : texto;
 }
 
-function normalizarDataValor(v) {
+function normalizarDataValor(v, calendario1904 = false) {
   if (v instanceof Date) {
     // usa componentes UTC para evitar deslocamento de fuso horário
     const ano = v.getUTCFullYear();
@@ -1087,7 +1068,7 @@ function normalizarDataValor(v) {
   // reconhecida como data e volte como número puro em vez de texto.
   if (typeof v === 'number' && isFinite(v) && v > 0) {
     const dataBase = new Date(Date.UTC(1899, 11, 30));
-    const dataConvertida = new Date(dataBase.getTime() + v * 86400000);
+    const dataConvertida = new Date(dataBase.getTime() + (Math.floor(v) + (calendario1904 ? 1462 : 0)) * 86400000);
     const ano = dataConvertida.getUTCFullYear();
     const mes = String(dataConvertida.getUTCMonth() + 1).padStart(2, '0');
     const dia = String(dataConvertida.getUTCDate()).padStart(2, '0');
@@ -1099,256 +1080,10 @@ function normalizarDataValor(v) {
   const dataComHora = str.match(/^(\d{4}-\d{2}-\d{2})T/);
   if (dataComHora) return dataComHora[1];
   if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
-  const m = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (m) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+  const m = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})$/);
+  if (m) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
   return str;
 }
-
-// Confirma que a string está no formato AAAA-MM-DD e é uma data real,
-// para nunca atribuir um valor inválido/estranho aos campos De/Até
-// (o navegador simplesmente esvazia o campo quando isso acontece).
-function ehDataISOValida(str) {
-  if (typeof str !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(str)) return false;
-  const d = new Date(str + 'T00:00:00Z');
-  return !isNaN(d.getTime());
-}
-
-// ═══════════════════════ LIMPEZA DE DADOS (baseada no limpeza.py) ═══════════════════════
-// Replica a lógica do script Python de limpeza: remove linhas duplicadas
-// (mantém a primeira ocorrência) e corrige datas com ano fora do padrão,
-// substituindo o ano pelo ano da linha imediatamente anterior.
-
-function removerDuplicatasExatas(registros) {
-  const vistos = new Set();
-  const resultado = [];
-  registros.forEach(r => {
-    const chave = JSON.stringify(r);
-    if (!vistos.has(chave)) {
-      vistos.add(chave);
-      resultado.push(r);
-    }
-  });
-  return { registros: resultado, removidas: registros.length - resultado.length };
-}
-
-function detectarAnoPredominante(datas) {
-  const contagem = Object.create(null);
-  datas.forEach(d => {
-    if (!d || d.length < 4) return;
-    const ano = d.slice(0, 4);
-    contagem[ano] = (contagem[ano] || 0) + 1;
-  });
-  let anoPredominante = null, max = -1;
-  Object.entries(contagem).forEach(([ano, qtd]) => {
-    if (qtd > max) { max = qtd; anoPredominante = ano; }
-  });
-  return anoPredominante;
-}
-
-function corrigirAnoNaData(dataStr, anoCorreto) {
-  if (!dataStr || dataStr.length < 10) return dataStr;
-  const [, mes, dia] = dataStr.split('-');
-  const anoNum = parseInt(anoCorreto, 10);
-  const mesNum = parseInt(mes, 10);
-  let diaNum = parseInt(dia, 10);
-  // Trata 29/fev em ano não-bissexto, igual ao script Python
-  const bissexto = (anoNum % 4 === 0 && anoNum % 100 !== 0) || (anoNum % 400 === 0);
-  if (mesNum === 2 && diaNum === 29 && !bissexto) diaNum = 28;
-  return `${anoCorreto}-${mes}-${String(diaNum).padStart(2, '0')}`;
-}
-
-function corrigirDatasAnomalas(registros) {
-  if (!registros.length) return { registros, corrigidas: 0 };
-  const anoPredominante = detectarAnoPredominante(registros.map(r => r.DATA));
-  if (!anoPredominante) return { registros, corrigidas: 0 };
-
-  let corrigidas = 0;
-  const resultado = registros.map(r => ({ ...r }));
-  resultado.forEach((r, idx) => {
-    if (!r.DATA || r.DATA.length < 10) return;
-    const ano = r.DATA.slice(0, 4);
-    if (ano !== anoPredominante) {
-      // usa o ano da linha anterior (já corrigida, se for o caso), igual ao script Python
-      const anoAnterior = idx > 0 ? resultado[idx - 1].DATA.slice(0, 4) : anoPredominante;
-      r.DATA = corrigirAnoNaData(r.DATA, anoAnterior);
-      corrigidas++;
-    }
-  });
-  return { registros: resultado, corrigidas };
-}
-
-// Corrige erros de digitação no nome da máquina (CT), comparando a palavra
-// digitada com os nomes conhecidos de setor/tipo de máquina e corrigindo
-// automaticamente quando a diferença é pequena o suficiente para ser,
-// quase certamente, um erro de digitação (ex: "inejtora 5" -> "injetora 5").
-const PALAVRAS_MAQUINA_CONHECIDAS = ['injetora', 'sopro', 'rebarbação', 'montagem', 'retrabalho', 'pu'];
-
-function distanciaLevenshtein(a, b) {
-  const m = a.length, n = b.length;
-  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
-  for (let i = 0; i <= m; i++) dp[i][0] = i;
-  for (let j = 0; j <= n; j++) dp[0][j] = j;
-  for (let i = 1; i <= m; i++) {
-    for (let j = 1; j <= n; j++) {
-      if (a[i - 1] === b[j - 1]) dp[i][j] = dp[i - 1][j - 1];
-      else dp[i][j] = 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
-    }
-  }
-  return dp[m][n];
-}
-
-function corrigirTypoMaquina(nomeMaquina) {
-  const match = nomeMaquina.match(/^(.*?)\s*(\d+)?$/);
-  if (!match) return nomeMaquina;
-
-  const palavra = match[1].trim();
-  const numero = match[2] || '';
-  if (!palavra) return nomeMaquina;
-
-  let palavraFinal = palavra;
-
-  // Só tenta corrigir erro de digitação se a palavra ainda não for conhecida
-  if (!PALAVRAS_MAQUINA_CONHECIDAS.includes(palavra)) {
-    let melhor = null;
-    let melhorDist = Infinity;
-    PALAVRAS_MAQUINA_CONHECIDAS.forEach(candidata => {
-      const d = distanciaLevenshtein(palavra, candidata);
-      if (d < melhorDist) { melhorDist = d; melhor = candidata; }
-    });
-
-    // Só corrige se a diferença for pequena o bastante (evita "inventar"
-    // correções erradas em nomes de setor genuinamente diferentes/novos)
-    // Palavras curtas (ex: "pu") usam limite mais rígido, senão qualquer
-    // texto curto acaba "virando" PU por engano.
-    const limiteDistancia = melhor.length <= 3 ? 1 : Math.max(2, Math.floor(melhor.length * 0.35));
-    if (melhor && melhorDist <= limiteDistancia) {
-      palavraFinal = melhor;
-    }
-  }
-
-  // Sempre normaliza o espaço entre a palavra e o número (ex: "injetora1" -> "injetora 1"),
-  // mesmo quando a palavra já estava certa e não precisou de correção de digitação.
-  return numero ? `${palavraFinal} ${numero}` : palavraFinal;
-}
-
-function limparRegistrosProducao(registros) {
-  const semDuplicatas = removerDuplicatasExatas(registros);
-  const semAnomaliasDeData = corrigirDatasAnomalas(semDuplicatas.registros);
-
-  let nomesMaquinaCorrigidos = 0;
-  const registrosFinais = semAnomaliasDeData.registros.map(r => {
-    const ctCorrigido = corrigirTypoMaquina(r.CT);
-    if (ctCorrigido !== r.CT) nomesMaquinaCorrigidos++;
-    return { ...r, CT: ctCorrigido };
-  });
-
-  return {
-    registros: registrosFinais,
-    duplicatasRemovidas: semDuplicatas.removidas,
-    datasCorrigidas: semAnomaliasDeData.corrigidas,
-    nomesMaquinaCorrigidos
-  };
-}
-
-function parseXLSXProducao(arrayBuffer) {
-  if (typeof XLSX === 'undefined') {
-    throw new Error('Biblioteca de leitura de XLSX não carregou (é necessária conexão com a internet na primeira vez).');
-  }
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
-  const nomeAba = workbook.SheetNames[0];
-  if (!nomeAba) throw new Error('A planilha não contém nenhuma aba.');
-  const planilha = workbook.Sheets[nomeAba];
-  const linhas = XLSX.utils.sheet_to_json(planilha, { raw: true, defval: '' });
-  if (!linhas.length) throw new Error('Planilha vazia ou sem linhas de dados.');
-
-  const mapaChaves = Object.create(null);
-  Object.keys(linhas[0]).forEach(k => { mapaChaves[k.trim().toUpperCase()] = k; });
-
-  const obrigatorias = ['CT', 'DATA', 'CODIGO', 'QUANTIDADE PRODUZIDA', 'TURNO'];
-  const faltando = obrigatorias.filter(c => !(c in mapaChaves));
-  if (faltando.length > 0) {
-    throw new Error('Colunas ausentes na planilha de produção: ' + faltando.join(', '));
-  }
-  const temOP = 'OP' in mapaChaves; // coluna OP é opcional
-
-  const registros = linhas
-    .map(linha => ({
-      OP: temOP ? (linha[mapaChaves['OP']] === '' ? null : linha[mapaChaves['OP']]) : null,
-      CT: String(linha[mapaChaves['CT']] ?? '').toLowerCase().trim(),
-      DATA: normalizarDataValor(linha[mapaChaves['DATA']]),
-      CODIGO: parseInt(linha[mapaChaves['CODIGO']], 10) || 0,
-      'QUANTIDADE PRODUZIDA': parseInt(linha[mapaChaves['QUANTIDADE PRODUZIDA']], 10) || 0,
-      TURNO: normalizarTurno(linha[mapaChaves['TURNO']])
-    }))
-    .filter(r => r.CT); // descarta linhas em branco
-
-  if (!registros.length) throw new Error('Nenhum registro válido encontrado na planilha de produção.');
-  return limparRegistrosProducao(registros);
-}
-
-function parseXLSXRefugo(arrayBuffer) {
-  if (typeof XLSX === 'undefined') {
-    throw new Error('Biblioteca de leitura de XLSX não carregou (é necessária conexão com a internet na primeira vez).');
-  }
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
-  const nomeAba = workbook.SheetNames[0];
-  if (!nomeAba) throw new Error('A planilha não contém nenhuma aba.');
-  const planilha = workbook.Sheets[nomeAba];
-  const linhas = XLSX.utils.sheet_to_json(planilha, { raw: true, defval: '' });
-  if (!linhas.length) throw new Error('Planilha vazia ou sem linhas de dados.');
-
-  const mapaChaves = Object.create(null);
-  Object.keys(linhas[0]).forEach(k => { mapaChaves[k.trim().toUpperCase()] = k; });
-
-  const obrigatorias = ['SETOR', 'DATA', 'DESCRIÇÃO REFUGO', 'QUANTIDADE', 'TURNO'];
-  const faltando = obrigatorias.filter(c => !(c in mapaChaves));
-  if (faltando.length > 0) {
-    throw new Error('Colunas ausentes na planilha de refugo: ' + faltando.join(', '));
-  }
-  const temOP = 'OP' in mapaChaves;
-  const temCodProduto = 'CODIGO DO PRODUTO' in mapaChaves;
-  const temCodRefugo = 'CODIGO DO REFUGO' in mapaChaves;
-
-  const registros = linhas
-    .map(linha => ({
-      OP: temOP ? (linha[mapaChaves['OP']] === '' ? null : linha[mapaChaves['OP']]) : null,
-      SETOR: String(linha[mapaChaves['SETOR']] ?? '').toLowerCase().trim(),
-      DATA: normalizarDataValor(linha[mapaChaves['DATA']]),
-      'CODIGO DO PRODUTO': temCodProduto ? (parseInt(linha[mapaChaves['CODIGO DO PRODUTO']], 10) || 0) : 0,
-      'CODIGO DO REFUGO': temCodRefugo ? (parseInt(linha[mapaChaves['CODIGO DO REFUGO']], 10) || 0) : 0,
-      'DESCRIÇÃO REFUGO': String(linha[mapaChaves['DESCRIÇÃO REFUGO']] ?? '').trim(),
-      QUANTIDADE: parseInt(linha[mapaChaves['QUANTIDADE']], 10) || 0,
-      TURNO: normalizarTurno(linha[mapaChaves['TURNO']])
-    }))
-    .filter(r => r.SETOR); // descarta linhas em branco
-
-  if (!registros.length) throw new Error('Nenhum registro válido encontrado na planilha de refugo.');
-  return limparRegistrosRefugo(registros);
-}
-
-function limparRegistrosRefugo(registros) {
-  const semDuplicatas = removerDuplicatasExatas(registros);
-  const semAnomaliasDeData = corrigirDatasAnomalas(semDuplicatas.registros);
-
-  let nomesMaquinaCorrigidos = 0;
-  const registrosFinais = semAnomaliasDeData.registros.map(r => {
-    const setorCorrigido = corrigirTypoMaquina(r.SETOR);
-    if (setorCorrigido !== r.SETOR) nomesMaquinaCorrigidos++;
-    return { ...r, SETOR: setorCorrigido };
-  });
-
-  return {
-    registros: registrosFinais,
-    duplicatasRemovidas: semDuplicatas.removidas,
-    datasCorrigidas: semAnomaliasDeData.corrigidas,
-    nomesMaquinaCorrigidos
-  };
-}
-
-// ═══════════════════════ LIMPEZA ESPECÍFICA DE PARADAS ═══════════════════════
-// Baseada nas inconsistências reais encontradas na planilha controle_de_parada.xlsx:
-// nomes de máquina com casing misto, horários em texto malformado, e códigos de
-// parada com dígito faltando (deixando a descrição em branco).
 
 function normalizarHoraValor(v) {
   if (v instanceof Date) {
@@ -1360,7 +1095,7 @@ function normalizarHoraValor(v) {
   // Fração do dia (formato de hora do Excel/Sheets quando a célula não é
   // reconhecida como horário), ex: 0.5 = 12:00:00
   if (typeof v === 'number' && isFinite(v) && v >= 0 && v < 1) {
-    const totalSegundos = Math.round(v * 86400);
+    const totalSegundos = Math.round(v * 86400) % 86400;
     const h = String(Math.floor(totalSegundos / 3600)).padStart(2, '0');
     const m = String(Math.floor((totalSegundos % 3600) / 60)).padStart(2, '0');
     const s = String(totalSegundos % 60).padStart(2, '0');
@@ -1377,108 +1112,223 @@ function normalizarHoraValor(v) {
   return `${String(h).padStart(2,'0')}:${String(min).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
 }
 
-// Tenta recuperar um código de parada com um dígito faltando (ex: "201031"
-// em vez de "2010031"), testando a inserção de um '0' em cada posição até
-// encontrar um código que já é conhecido (tem descrição válida) no arquivo.
-function tentarCorrigirCodigoParada(codigoStr, mapaValido) {
-  if (mapaValido.has(codigoStr)) return codigoStr;
-  for (let i = 0; i <= codigoStr.length; i++) {
-    const tentativa = codigoStr.slice(0, i) + '0' + codigoStr.slice(i);
-    if (mapaValido.has(tentativa)) return tentativa;
+const TIPOS_IMPORTACAO = {
+  producao: {
+    nome: 'Produção',
+    maquina: 'CT',
+    obrigatorias: ['CT', 'DATA', 'CODIGO', 'QUANTIDADE PRODUZIDA', 'TURNO'],
+    quantidade: 'QUANTIDADE PRODUZIDA'
+  },
+  refugo: {
+    nome: 'Refugo',
+    maquina: 'SETOR',
+    obrigatorias: ['SETOR', 'DATA', 'DESCRICAO REFUGO', 'QUANTIDADE', 'TURNO'],
+    quantidade: 'QUANTIDADE',
+    codigoMotivo: 'CODIGO DO REFUGO',
+    descricao: 'DESCRIÇÃO REFUGO'
+  },
+  paradas: {
+    nome: 'Paradas',
+    maquina: 'CT',
+    obrigatorias: ['CT', 'DATA', 'TURNO', 'CODIGO DA PARADA', 'INICIO DA PARADA', 'FINAL DA PARADA'],
+    codigoMotivo: 'CODIGO DA PARADA',
+    descricao: 'DESCRICAO DA PARADA'
   }
-  return null;
+};
+
+function hojeNoBrasil() {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 }
 
-function limparRegistrosParadas(registros) {
-  const semDuplicatas = removerDuplicatasExatas(registros);
-  const semAnomaliasDeData = corrigirDatasAnomalas(semDuplicatas.registros);
-  let regs = semAnomaliasDeData.registros.map(r => ({ ...r, CT: corrigirTypoMaquina(r.CT) }));
+function normalizarTextoPlanilha(valor) {
+  return String(valor ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+}
 
-  // Constrói o mapa código -> descrição a partir dos pares já válidos no arquivo
-  const mapaCodigoDescricao = new Map();
-  regs.forEach(r => {
-    if (r['CODIGO DA PARADA'] && r['DESCRICAO DA PARADA']) {
-      mapaCodigoDescricao.set(String(r['CODIGO DA PARADA']), r['DESCRICAO DA PARADA']);
-    }
-  });
+function ehDataISOValida(valor) {
+  if (typeof valor !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(valor)) return false;
+  const data = new Date(valor + 'T00:00:00Z');
+  return !Number.isNaN(data.getTime()) && data.toISOString().slice(0, 10) === valor;
+}
 
-  let descricoesPreenchidas = 0;
-  let codigosCorrigidos = 0;
-  let horariosInvalidos = 0;
-
-  regs.forEach(r => {
-    const codigoStr = r['CODIGO DA PARADA'] ? String(r['CODIGO DA PARADA']) : '';
-
-    // Descrição ausente: tenta preencher via código (corrigindo o código se necessário)
-    if (codigoStr && !r['DESCRICAO DA PARADA']) {
-      if (mapaCodigoDescricao.has(codigoStr)) {
-        r['DESCRICAO DA PARADA'] = mapaCodigoDescricao.get(codigoStr);
-        descricoesPreenchidas++;
-      } else {
-        const corrigido = tentarCorrigirCodigoParada(codigoStr, mapaCodigoDescricao);
-        if (corrigido) {
-          r['CODIGO DA PARADA'] = Number(corrigido);
-          r['DESCRICAO DA PARADA'] = mapaCodigoDescricao.get(corrigido);
-          descricoesPreenchidas++;
-          codigosCorrigidos++;
-        }
+function distanciaLevenshtein(a, b) {
+  const linhas = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  linhas[0] = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      linhas[i][j] = Math.min(
+        linhas[i - 1][j] + 1,
+        linhas[i][j - 1] + 1,
+        linhas[i - 1][j - 1] + (a[i - 1] !== b[j - 1] ? 1 : 0)
+      );
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        linhas[i][j] = Math.min(linhas[i][j], linhas[i - 2][j - 2] + 1);
       }
     }
-
-    if (r['INICIO DA PARADA'] === null || r['FINAL DA PARADA'] === null) {
-      horariosInvalidos++;
-    }
-  });
-
-  return {
-    registros: regs,
-    duplicatasRemovidas: semDuplicatas.removidas,
-    datasCorrigidas: semAnomaliasDeData.corrigidas,
-    descricoesPreenchidas,
-    codigosCorrigidos,
-    horariosInvalidos
-  };
+  }
+  return linhas[a.length][b.length];
 }
 
-function parseXLSXParadas(arrayBuffer) {
-  if (typeof XLSX === 'undefined') {
-    throw new Error('Biblioteca de leitura de XLSX não carregou (é necessária conexão com a internet na primeira vez).');
+function corrigirMaquinaImportada(valor) {
+  const texto = normalizarTextoPlanilha(valor).replace(/[._\s-]+/g, '');
+  const partes = texto.match(/^([a-z]+?)(\d+)?$/);
+  if (!partes) return null;
+  const [, palavra, digitos] = partes;
+  const nomes = digitos ? ['injetora', 'sopro'] : ['rebarbacao', 'montagem', 'pu'];
+  const abreviacoes = { inj: 'injetora', sop: 'sopro' };
+  const nomeExato = Object.hasOwn(abreviacoes, palavra) ? abreviacoes[palavra] : palavra;
+  const candidatos = nomes.includes(nomeExato)
+    ? [nomeExato]
+    : nomes.filter(nome => nome.length > 3 && distanciaLevenshtein(palavra, nome) === 1);
+  if (candidatos.length !== 1) return null;
+  const nome = candidatos[0] === 'rebarbacao' ? 'rebarbação' : candidatos[0];
+  const maquina = digitos ? nome + ' ' + Number(digitos) : nome;
+  return Object.hasOwn(MAQUINA_INFO, maquina) ? maquina : null;
+}
+
+function inteiroPlanilha(valor) {
+  if (typeof valor !== 'number' && !/^\d+$/.test(String(valor ?? '').trim())) return null;
+  const numero = Number(valor);
+  return Number.isSafeInteger(numero) && numero >= 0 ? numero : null;
+}
+
+function lerPlanilhaControle(arquivo, hoje) {
+  if (typeof XLSX === 'undefined') throw new Error('O leitor de Excel não carregou. Atualize a página e tente novamente.');
+  const livro = XLSX.read(arquivo, { type: 'array', cellDates: false, sheets: 0 });
+  const aba = livro.Sheets[livro.SheetNames[0]];
+  if (!aba?.['!ref']) throw new Error('Planilha vazia.');
+
+  const { s: { r: cabecalho, c: primeiraColuna }, e: { c: ultimaColuna } } = XLSX.utils.decode_range(aba['!ref']);
+  const colunas = new Map();
+  for (let coluna = primeiraColuna; coluna <= ultimaColuna; coluna++) {
+    const celula = aba[XLSX.utils.encode_cell({ r: cabecalho, c: coluna })];
+    const nome = normalizarTextoPlanilha(celula?.v).replace(/\s+/g, ' ').toUpperCase();
+    if (nome) colunas.set(coluna, nome);
   }
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
-  const nomeAba = workbook.SheetNames[0];
-  if (!nomeAba) throw new Error('A planilha não contém nenhuma aba.');
-  const planilha = workbook.Sheets[nomeAba];
-  const linhas = XLSX.utils.sheet_to_json(planilha, { raw: true, defval: '' });
-  if (!linhas.length) throw new Error('Planilha vazia ou sem linhas de dados.');
+  const nomes = new Set(colunas.values());
+  const tipos = Object.entries(TIPOS_IMPORTACAO).filter(([, modelo]) =>
+    modelo.obrigatorias.every(coluna => nomes.has(coluna))
+  );
+  if (tipos.length !== 1) throw new Error('Cabeçalhos não reconhecidos. Use uma planilha de produção, refugo ou paradas.');
+  const [[tipo, modelo]] = tipos;
 
-  const mapaChaves = Object.create(null);
-  Object.keys(linhas[0]).forEach(k => { mapaChaves[k.trim().toUpperCase()] = k; });
-
-  const obrigatorias = ['CT', 'DATA', 'TURNO', 'CODIGO DA PARADA', 'INICIO DA PARADA', 'FINAL DA PARADA'];
-  const faltando = obrigatorias.filter(c => !(c in mapaChaves));
-  if (faltando.length > 0) {
-    throw new Error('Colunas ausentes na planilha de paradas: ' + faltando.join(', '));
+  // Os modelos do Excel podem declarar mais de um milhão de linhas. Lemos
+  // somente células preenchidas e desconsideramos erros de fórmula do modelo.
+  const linhas = new Map();
+  for (const [endereco, celula] of Object.entries(aba)) {
+    if (endereco.startsWith('!') || celula.t === 'e' || celula.v == null || celula.v === '') continue;
+    const { r: linha, c: coluna } = XLSX.utils.decode_cell(endereco);
+    const nome = colunas.get(coluna);
+    if (linha <= cabecalho || !nome) continue;
+    if (!linhas.has(linha)) linhas.set(linha, Object.create(null));
+    linhas.get(linha)[nome] = celula.v;
   }
-  const temOP = 'OP' in mapaChaves;
-  const temCodProduto = 'CODIGO DO PRODUTO' in mapaChaves;
-  const temDescricao = 'DESCRICAO DA PARADA' in mapaChaves;
 
-  const registros = linhas
-    .map(linha => ({
-      OP: temOP ? (linha[mapaChaves['OP']] === '' ? null : linha[mapaChaves['OP']]) : null,
-      CT: String(linha[mapaChaves['CT']] ?? '').toLowerCase().trim(),
-      DATA: normalizarDataValor(linha[mapaChaves['DATA']]),
-      'CODIGO DO PRODUTO': temCodProduto ? (parseInt(linha[mapaChaves['CODIGO DO PRODUTO']], 10) || 0) : 0,
-      TURNO: normalizarTurno(linha[mapaChaves['TURNO']]),
-      'CODIGO DA PARADA': parseInt(linha[mapaChaves['CODIGO DA PARADA']], 10) || 0,
-      'DESCRICAO DA PARADA': temDescricao ? String(linha[mapaChaves['DESCRICAO DA PARADA']] ?? '').trim() : '',
-      'INICIO DA PARADA': normalizarHoraValor(linha[mapaChaves['INICIO DA PARADA']]),
-      'FINAL DA PARADA': normalizarHoraValor(linha[mapaChaves['FINAL DA PARADA']])
-    }))
-    .filter(r => r.CT); // descarta linhas em branco
+  const inicio = (Number(hoje.slice(0, 4)) - 1) + '-01-01';
+  const resumo = { maquinasCorrigidas: 0, maquinasInvalidas: 0, datasInvalidas: 0,
+    dadosInvalidos: 0, horariosInvalidos: 0, duplicatas: 0, descricoesPreenchidas: 0, codigosCorrigidos: 0 };
+  const registros = [];
+  for (const [, linha] of [...linhas].sort(([a], [b]) => a - b)) {
+    if (!String(linha[modelo.maquina] ?? '').trim() && linha.DATA == null &&
+        linha[modelo.quantidade ?? modelo.codigoMotivo] == null) continue;
 
-  if (!registros.length) throw new Error('Nenhum registro válido encontrado na planilha de paradas.');
-  return limparRegistrosParadas(registros);
+    const maquina = corrigirMaquinaImportada(linha[modelo.maquina]);
+    if (!maquina) {
+      resumo.maquinasInvalidas++;
+      continue;
+    }
+    const data = normalizarDataValor(linha.DATA, livro.Workbook?.WBProps?.date1904);
+    if (!ehDataISOValida(data) || data < inicio || data > hoje) {
+      resumo.datasInvalidas++;
+      continue;
+    }
+    const turno = normalizarTurno(linha.TURNO);
+    const quantidade = inteiroPlanilha(linha[modelo.quantidade]);
+    const codigoProduto = inteiroPlanilha(linha[tipo === 'producao' ? 'CODIGO' : 'CODIGO DO PRODUTO']);
+    if (!/^[1-3]°$/.test(turno) || (modelo.quantidade && quantidade === null) ||
+        (tipo === 'producao' && !codigoProduto)) {
+      resumo.dadosInvalidos++;
+      continue;
+    }
+    const registro = {
+      OP: normalizarOP(linha.OP),
+      [modelo.maquina]: maquina,
+      DATA: data,
+      TURNO: turno
+    };
+    if (tipo === 'producao') {
+      registro.CODIGO = codigoProduto;
+    } else {
+      const descricao = String(linha[normalizarTextoPlanilha(modelo.descricao).toUpperCase()] ?? '').trim();
+      registro['CODIGO DO PRODUTO'] = codigoProduto ?? 0;
+      registro[modelo.codigoMotivo] = inteiroPlanilha(linha[modelo.codigoMotivo]) ?? 0;
+      registro[modelo.descricao] = /^#(?:N\/?A|N\/D|VALOR!|REF!|DIV\/0!)$/i.test(descricao) ? '' : descricao;
+    }
+    if (tipo === 'paradas') {
+      const inicioParada = normalizarHoraValor(linha['INICIO DA PARADA']);
+      const fimParada = normalizarHoraValor(linha['FINAL DA PARADA']);
+      if (!inicioParada || !fimParada) {
+        resumo.horariosInvalidos++;
+        continue;
+      }
+      registro['INICIO DA PARADA'] = inicioParada;
+      registro['FINAL DA PARADA'] = fimParada;
+    } else {
+      registro[modelo.quantidade] = quantidade;
+    }
+
+    if (maquina !== String(linha[modelo.maquina]).trim()) resumo.maquinasCorrigidas++;
+    registros.push(registro);
+  }
+
+  if (modelo.descricao) preencherDescricoesImportadas(registros, modelo, resumo);
+  const chaves = new Set();
+  const unicos = registros.filter(registro => {
+    const chave = JSON.stringify(registro);
+    if (chaves.has(chave)) return false;
+    chaves.add(chave);
+    return true;
+  });
+  resumo.duplicatas = registros.length - unicos.length;
+  return { tipo, registros: unicos, resumo };
+}
+
+function preencherDescricoesImportadas(registros, modelo, resumo) {
+  const descricoesPorCodigo = new Map();
+  for (const registro of registros) {
+    const codigo = registro[modelo.codigoMotivo];
+    const descricao = registro[modelo.descricao];
+    if (!codigo || !descricao) continue;
+    if (!descricoesPorCodigo.has(codigo)) descricoesPorCodigo.set(codigo, new Map());
+    descricoesPorCodigo.get(codigo).set(normalizarTextoPlanilha(descricao), descricao);
+  }
+
+  for (const registro of registros) {
+    if (registro[modelo.descricao]) continue;
+    const codigo = registro[modelo.codigoMotivo];
+    let descricoes = descricoesPorCodigo.get(codigo);
+    if (!descricoes && codigo && modelo.codigoMotivo === 'CODIGO DA PARADA') {
+      // Alguns códigos da planilha de paradas perderam um zero. Só recupera
+      // quando há um único código compatível com descrição inequivocamente conhecida.
+      const digitos = String(codigo);
+      const candidatos = new Set();
+      for (let i = 1; i <= digitos.length; i++) {
+        const candidato = Number(digitos.slice(0, i) + '0' + digitos.slice(i));
+        if (descricoesPorCodigo.get(candidato)?.size === 1) candidatos.add(candidato);
+      }
+      if (candidatos.size === 1) {
+        const corrigido = candidatos.values().next().value;
+        registro[modelo.codigoMotivo] = corrigido;
+        descricoes = descricoesPorCodigo.get(corrigido);
+        resumo.codigosCorrigidos++;
+      }
+    }
+    if (descricoes?.size === 1) {
+      registro[modelo.descricao] = descricoes.values().next().value;
+      resumo.descricoesPreenchidas++;
+    } else {
+      registro[modelo.descricao] = codigo ? 'Sem descrição (cód. ' + codigo + ')' : 'Sem descrição';
+    }
+  }
 }
 
 // Recalcula a lista de máquinas com base na união de Produção (CT) + Refugo (SETOR),
@@ -1521,174 +1371,99 @@ function aplicarNovosDados({ producao, refugo, paradas }) {
 }
 
 function habilitarBotaoAtualizar() {
-  const btn = document.getElementById('atualizarBtn');
-  const habilitar = podeImportar && !salvandoControle && !uploadsEmLeitura
-    && !!(dadosPendentesProducao || dadosPendentesRefugo || dadosPendentesParadas);
-  for (const tipo of ['Producao', 'Refugo', 'Paradas']) {
-    document.getElementById('uploadBtn' + tipo).disabled = !podeImportar || salvandoControle || Boolean(uploadsEmLeitura);
+  const ocupado = !podeImportar || lendoPlanilhas || salvandoControle;
+  document.getElementById('uploadBtn').disabled = ocupado;
+  document.getElementById('atualizarBtn').disabled = ocupado || !lotesPendentes;
+}
+
+function resumoPlanilha(nomeArquivo, resultado) {
+  const { nome } = TIPOS_IMPORTACAO[resultado.tipo];
+  const { resumo } = resultado;
+  const detalhes = [
+    [resumo.maquinasCorrigidas, 'nome de máquina padronizado', 'nomes de máquina padronizados'],
+    [resumo.descricoesPreenchidas, 'descrição recuperada', 'descrições recuperadas'],
+    [resumo.codigosCorrigidos, 'código de parada corrigido', 'códigos de parada corrigidos'],
+    [resumo.maquinasInvalidas, 'descarte por máquina sem correspondência', 'descartes por máquina sem correspondência'],
+    [resumo.datasInvalidas, 'descarte por data inválida ou fora do período', 'descartes por data inválida ou fora do período'],
+    [resumo.horariosInvalidos, 'descarte por horário inválido', 'descartes por horário inválido'],
+    [resumo.dadosInvalidos, 'descarte por turno, código ou quantidade inválidos', 'descartes por turno, código ou quantidade inválidos'],
+    [resumo.duplicatas, 'duplicata removida', 'duplicatas removidas']
+  ].filter(([quantidade]) => quantidade > 0).map(([quantidade, singular, plural]) =>
+    fmt(quantidade) + ' ' + (quantidade === 1 ? singular : plural)
+  );
+  const linha = document.createElement('li');
+  const titulo = document.createElement('strong');
+  titulo.textContent = nome + ' · ' + fmt(resultado.registros.length) + ' registros prontos';
+  linha.append(titulo, document.createTextNode(' (' + nomeArquivo + ')'));
+  if (detalhes.length) linha.append(document.createTextNode(' — ' + detalhes.join(' · ')));
+  return linha;
+}
+
+async function analisarPlanilhasControle(input) {
+  const arquivos = Array.from(input.files);
+  input.value = '';
+  if (!podeImportar || salvandoControle || lendoPlanilhas || !arquivos.length) return;
+  const versao = versaoAcessoControle;
+  const status = document.getElementById('syncStatus');
+  const lista = document.getElementById('resumo-importacao');
+  lotesPendentes = null;
+  lista.replaceChildren();
+  status.className = 'upload-status';
+  if (arquivos.length > 3) {
+    status.textContent = 'Selecione até três arquivos, um de cada tipo.';
+    status.className = 'upload-status err';
+    habilitarBotaoAtualizar();
+    return;
   }
-  btn.disabled = !habilitar;
-  btn.style.opacity = habilitar ? '1' : '.5';
-  btn.style.cursor = habilitar ? 'pointer' : 'not-allowed';
-}
 
-function handleXlsxUploadProducao(event) {
-  if (!podeImportar || salvandoControle) return;
-  const versao = versaoAcessoControle;
-  const arquivo = event.target.files[0];
-  const status = document.getElementById('uploadStatusProducao');
-  if (!arquivo) return;
-
-  const leitor = new FileReader();
-  leitor.onload = function(e) {
-    try {
-      if (versao !== versaoAcessoControle || salvandoControle) return;
-      const resultado = parseXLSXProducao(e.target.result);
-      dadosPendentesProducao = resultado.registros;
-
-      let detalhes = '';
-      if (resultado.duplicatasRemovidas > 0) detalhes += ` · ${resultado.duplicatasRemovidas} duplicata(s) removida(s)`;
-      if (resultado.datasCorrigidas > 0) detalhes += ` · ${resultado.datasCorrigidas} data(s) corrigida(s)`;
-      if (resultado.nomesMaquinaCorrigidos > 0) detalhes += ` · ${resultado.nomesMaquinaCorrigidos} nome(s) de máquina corrigido(s)`;
-
-      status.textContent = `Produção: ${dadosPendentesProducao.length} registros prontos ("${arquivo.name}")${detalhes}. Ao salvar, o arquivo substitui os registros deste tipo.`;
-      status.className = 'upload-status ok';
-      habilitarBotaoAtualizar();
-    } catch (err) {
-      dadosPendentesProducao = null;
-      habilitarBotaoAtualizar();
-      status.textContent = 'Erro: ' + err.message;
-      status.className = 'upload-status err';
-    } finally {
-      event.target.value = '';
-    }
-  };
-  leitor.onerror = function() {
-    if (versao !== versaoAcessoControle) return;
-    dadosPendentesProducao = null;
-    habilitarBotaoAtualizar();
-    status.textContent = 'Erro ao ler o arquivo.';
-    status.className = 'upload-status err';
-    event.target.value = '';
-  };
-  uploadsEmLeitura++;
+  lendoPlanilhas = true;
   habilitarBotaoAtualizar();
-  leitor.onloadend = () => {
-    if (versao !== versaoAcessoControle) return;
-    uploadsEmLeitura--;
-    habilitarBotaoAtualizar();
-  };
-  leitor.readAsArrayBuffer(arquivo);
-}
-
-function handleXlsxUploadRefugo(event) {
-  if (!podeImportar || salvandoControle) return;
-  const versao = versaoAcessoControle;
-  const arquivo = event.target.files[0];
-  const status = document.getElementById('uploadStatusRefugo');
-  if (!arquivo) return;
-
-  const leitor = new FileReader();
-  leitor.onload = function(e) {
-    try {
-      if (versao !== versaoAcessoControle || salvandoControle) return;
-      const resultado = parseXLSXRefugo(e.target.result);
-      dadosPendentesRefugo = resultado.registros;
-
-      let detalhes = '';
-      if (resultado.duplicatasRemovidas > 0) detalhes += ` · ${resultado.duplicatasRemovidas} duplicata(s) removida(s)`;
-      if (resultado.datasCorrigidas > 0) detalhes += ` · ${resultado.datasCorrigidas} data(s) corrigida(s)`;
-      if (resultado.nomesMaquinaCorrigidos > 0) detalhes += ` · ${resultado.nomesMaquinaCorrigidos} nome(s) de máquina corrigido(s)`;
-
-      status.textContent = `Refugo: ${dadosPendentesRefugo.length} registros prontos ("${arquivo.name}")${detalhes}. Ao salvar, o arquivo substitui os registros deste tipo.`;
-      status.className = 'upload-status ok';
-      habilitarBotaoAtualizar();
-    } catch (err) {
-      dadosPendentesRefugo = null;
-      habilitarBotaoAtualizar();
-      status.textContent = 'Erro: ' + err.message;
-      status.className = 'upload-status err';
-    } finally {
-      event.target.value = '';
+  status.textContent = 'Analisando planilhas…';
+  const lotes = {};
+  const hoje = hojeNoBrasil();
+  let temErro = false;
+  try {
+    for (const arquivo of arquivos) {
+      try {
+        const conteudo = await arquivo.arrayBuffer();
+        if (versao !== versaoAcessoControle) return;
+        const resultado = lerPlanilhaControle(conteudo, hoje);
+        lista.append(resumoPlanilha(arquivo.name, resultado));
+        if (!resultado.registros.length) throw new Error('Nenhum registro válido. Confira as informações acima.');
+        if (lotes[resultado.tipo]) throw new Error('Já foi selecionada outra planilha de ' + TIPOS_IMPORTACAO[resultado.tipo].nome.toLowerCase() + '.');
+        lotes[resultado.tipo] = resultado.registros;
+      } catch (erro) {
+        if (versao !== versaoAcessoControle) return;
+        const aviso = document.createElement('li');
+        aviso.className = 'upload-status err';
+        aviso.textContent = arquivo.name + ' — ' + erro.message;
+        lista.append(aviso);
+        temErro = true;
+      }
     }
-  };
-  leitor.onerror = function() {
-    if (versao !== versaoAcessoControle) return;
-    dadosPendentesRefugo = null;
-    habilitarBotaoAtualizar();
-    status.textContent = 'Erro ao ler o arquivo.';
-    status.className = 'upload-status err';
-    event.target.value = '';
-  };
-  uploadsEmLeitura++;
-  habilitarBotaoAtualizar();
-  leitor.onloadend = () => {
-    if (versao !== versaoAcessoControle) return;
-    uploadsEmLeitura--;
-    habilitarBotaoAtualizar();
-  };
-  leitor.readAsArrayBuffer(arquivo);
-}
 
-function handleXlsxUploadParadas(event) {
-  if (!podeImportar || salvandoControle) return;
-  const versao = versaoAcessoControle;
-  const arquivo = event.target.files[0];
-  const status = document.getElementById('uploadStatusParadas');
-  if (!arquivo) return;
-
-  const leitor = new FileReader();
-  leitor.onload = function(e) {
-    try {
-      if (versao !== versaoAcessoControle || salvandoControle) return;
-      const resultado = parseXLSXParadas(e.target.result);
-      dadosPendentesParadas = resultado.registros;
-
-      let detalhes = '';
-      if (resultado.duplicatasRemovidas > 0) detalhes += ` · ${resultado.duplicatasRemovidas} duplicata(s) removida(s)`;
-      if (resultado.datasCorrigidas > 0) detalhes += ` · ${resultado.datasCorrigidas} data(s) corrigida(s)`;
-      if (resultado.codigosCorrigidos > 0) detalhes += ` · ${resultado.codigosCorrigidos} código(s) de parada corrigido(s)`;
-      if (resultado.descricoesPreenchidas > 0) detalhes += ` · ${resultado.descricoesPreenchidas} descrição(ões) preenchida(s)`;
-      if (resultado.horariosInvalidos > 0) detalhes += ` · ⚠️ ${resultado.horariosInvalidos} horário(s) inválido(s)`;
-
-      status.textContent = `Paradas: ${dadosPendentesParadas.length} registros prontos ("${arquivo.name}")${detalhes}. Ao salvar, o arquivo substitui os registros deste tipo.`;
-      status.className = 'upload-status ok';
-      habilitarBotaoAtualizar();
-    } catch (err) {
-      dadosPendentesParadas = null;
-      habilitarBotaoAtualizar();
-      status.textContent = 'Erro: ' + err.message;
+    if (temErro) {
+      status.textContent = 'Confira os erros e selecione os arquivos novamente.';
       status.className = 'upload-status err';
-    } finally {
-      event.target.value = '';
+    } else {
+      lotesPendentes = lotes;
+      const inicio = (Number(hoje.slice(0, 4)) - 1) + '-01-01';
+      status.textContent = 'Datas aceitas de ' + fmtDataBR(inicio) + ' a ' + fmtDataBR(hoje) +
+        '. Ao salvar, os arquivos substituem os registros das categorias selecionadas.';
+      status.className = 'upload-status ok';
     }
-  };
-  leitor.onerror = function() {
-    if (versao !== versaoAcessoControle) return;
-    dadosPendentesParadas = null;
-    habilitarBotaoAtualizar();
-    status.textContent = 'Erro ao ler o arquivo.';
-    status.className = 'upload-status err';
-    event.target.value = '';
-  };
-  uploadsEmLeitura++;
-  habilitarBotaoAtualizar();
-  leitor.onloadend = () => {
-    if (versao !== versaoAcessoControle) return;
-    uploadsEmLeitura--;
-    habilitarBotaoAtualizar();
-  };
-  leitor.readAsArrayBuffer(arquivo);
+  } finally {
+    if (versao === versaoAcessoControle) {
+      lendoPlanilhas = false;
+      habilitarBotaoAtualizar();
+    }
+  }
 }
 
 async function atualizarDashboard() {
-  if (!podeImportar || salvandoControle || uploadsEmLeitura || revisaoControle === undefined) return;
+  if (!podeImportar || salvandoControle || lendoPlanilhas || revisaoControle === undefined || !lotesPendentes) return;
   const versao = versaoAcessoControle;
-  const lotes = {};
-  if (dadosPendentesProducao) lotes.producao = dadosPendentesProducao;
-  if (dadosPendentesRefugo) lotes.refugo = dadosPendentesRefugo;
-  if (dadosPendentesParadas) lotes.paradas = dadosPendentesParadas;
-  if (!Object.keys(lotes).length) return;
+  const lotes = lotesPendentes;
 
   const status = document.getElementById('syncStatus');
   salvandoControle = true;
@@ -1704,17 +1479,11 @@ async function atualizarDashboard() {
     if (error) throw error;
 
     revisaoControle = revisao;
-    dadosPendentesProducao = dadosPendentesRefugo = dadosPendentesParadas = null;
+    lotesPendentes = null;
     aplicarNovosDados(lotes);
-    for (const [chave, tipo, rotulo] of [
-      ['producao', 'Producao', 'Produção'], ['refugo', 'Refugo', 'Refugo'], ['paradas', 'Paradas', 'Paradas']
-    ]) {
-      if (!lotes[chave]) continue;
-      const retorno = document.getElementById('uploadStatus' + tipo);
-      retorno.textContent = rotulo + ': ' + lotes[chave].length + ' registros salvos.';
-      retorno.className = 'upload-status ok';
-    }
-    status.textContent = 'Dados atualizados na nuvem.';
+    document.getElementById('resumo-importacao').replaceChildren();
+    const registrosSalvos = Object.values(lotes).reduce((total, registros) => total + registros.length, 0);
+    status.textContent = 'Dados atualizados na nuvem. ' + fmt(registrosSalvos) + ' registros salvos.';
     status.className = 'upload-status ok';
   } catch (erro) {
     if (versao !== versaoAcessoControle) return;
@@ -2697,7 +2466,7 @@ function renderAll() {
 
 // Abre o mês atual quando houver registros; caso contrário, o mês mais recente da base.
 function aplicarFiltroMesAtual() {
-  const hoje = new Intl.DateTimeFormat('sv-SE', {timeZone: 'America/Sao_Paulo'}).format(new Date());
+  const hoje = hojeNoBrasil();
   const datas = [DADOS_BRUTOS, REFUGO_BRUTOS, PARADAS_BRUTOS]
     .flatMap(lote => lote.map(r => r.DATA)).filter(ehDataISOValida).sort();
   const mesAtual = hoje.slice(0, 7);
