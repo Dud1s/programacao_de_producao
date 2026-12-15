@@ -1,0 +1,2721 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Controle — Mapa de Produção</title>
+<style>
+/* ═══════════════════════ RESET & VARS ═══════════════════════ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+:root{
+  --bg:        #f8fafc;
+  --bg-card:   rgba(255,255,255,0.88);
+  --bg-card-s: rgba(255,255,255,0.96);
+  --text:      #0f172a;
+  --text-sub:  #64748b;
+  --border:    rgba(226,232,240,0.8);
+  --accent:    #dc2626;
+  --accent-hover: #b91c1c;
+  --accent-light: #fef2f2;
+  --bar-fill:  #dc2626;
+  --bar-bg:    #f1f5f9;
+  --shadow:    0 4px 20px rgba(0,0,0,0.04);
+  --shadow-lg: 0 10px 30px rgba(0,0,0,0.08);
+  --glass:     saturate(180%) blur(16px);
+  --radius:    12px;
+  --kpi-bg:    #ffffff;
+  --kpi-border: #e2e8f0;
+  --tooltip-bg:#0f172a; --tooltip-fg:#ffffff;
+  --turno1:    #fca5a5;
+  --turno2:    #dc2626;
+  --turno3:    #7f1d1d;
+}
+
+[data-theme="dark"]{
+  --bg:        #0b0f19;
+  --bg-card:   rgba(18,24,38,0.88);
+  --bg-card-s: rgba(18,24,38,0.96);
+  --text:      #f1f5f9;
+  --text-sub:  #94a3b8;
+  --border:    rgba(255,255,255,0.08);
+  --accent:    #ef4444;
+  --accent-hover: #f87171;
+  --accent-light: rgba(239,68,68,0.15);
+  --bar-fill:  #ef4444;
+  --bar-bg:    #1e293b;
+  --shadow:    0 4px 24px rgba(0,0,0,0.30);
+  --shadow-lg: 0 10px 32px rgba(0,0,0,0.45);
+  --kpi-bg:    #121826;
+  --kpi-border: rgba(255,255,255,0.08);
+  --tooltip-bg:#f1f5f9; --tooltip-fg:#0f172a;
+  --turno1:    #f87171;
+  --turno2:    #dc2626;
+  --turno3:    #7f1d1d;
+}
+
+body{
+  font-family:'Segoe UI',system-ui,-apple-system,sans-serif;
+  background:var(--bg);color:var(--text);
+  transition:background .35s,color .35s;
+  line-height:1.5; min-height:100vh;
+}
+
+/* ═══════════════════════ LAYOUT ═══════════════════════ */
+.wrapper{max-width:1380px;margin:0 auto;padding:20px 24px 40px}
+
+/* ── Header ── */
+.header{
+  display:flex;align-items:center;justify-content:space-between;
+  flex-wrap:wrap;gap:16px;margin-bottom:20px;
+}
+.header h1{font-size:1.5rem;font-weight:700;letter-spacing:-.02em}
+.header h1 span{color:var(--accent);}
+.header-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.upload-status{font-size:.78rem;color:var(--text-sub)}
+.upload-status.ok{color:var(--accent)}
+.upload-status.err{color:#b91c1c}
+
+/* Theme toggle */
+.theme-btn{
+  background:var(--bg-card);border:1px solid var(--border);
+  border-radius:50px;padding:8px 18px;cursor:pointer;
+  font-size:.88rem;color:var(--text);display:flex;align-items:center;gap:8px;
+  backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);
+  box-shadow:var(--shadow);transition:all .25s;
+}
+.theme-btn:hover{box-shadow:var(--shadow-lg);transform:translateY(-1px)}
+.theme-icon{font-size:1.1rem}
+
+/* ── Top Filter Bar ── */
+.filter-bar{
+  background:var(--bg-card);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);
+  border:1px solid var(--border);border-radius:var(--radius);
+  padding:16px 20px;margin-bottom:24px;box-shadow:var(--shadow);
+  display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;
+  position:relative;z-index:100;
+  transition:background .35s,border-color .35s;
+}
+.filter-group{display:flex;align-items:center;gap:8px}
+.filter-bar label{font-size:.78rem;font-weight:700;color:var(--text-sub);text-transform:uppercase;letter-spacing:.04em}
+.filter-bar input[type=date]{
+  background:var(--bg);border:1px solid var(--border);border-radius:8px;
+  padding:7px 12px;color:var(--text);font-size:.88rem;
+  transition:border-color .2s;
+}
+.filter-bar input[type=date]:focus{outline:none;border-color:var(--accent)}
+.filter-bar input[type=text]{
+  background:var(--bg);border:1px solid var(--border);border-radius:8px;
+  padding:7px 12px;color:var(--text);font-size:.88rem;
+  transition:border-color .2s;width:200px;
+}
+.filter-bar input[type=text]:focus{outline:none;border-color:var(--accent)}
+
+.btn-reset{
+  background:transparent;color:var(--text-sub);border:1px solid var(--border);
+  border-radius:8px;padding:8px 16px;font-size:.85rem;font-weight:600;cursor:pointer;
+  transition:all .2s;margin-left:auto;
+}
+.btn-reset:hover{border-color:var(--accent);color:var(--accent);background:var(--bar-bg)}
+
+/* ── Custom Multiselect Dropdowns ── */
+.dd-multiselect{
+  position:relative;display:inline-block;
+}
+.dd-trigger{
+  background:var(--bg);border:1px solid var(--border);border-radius:8px;
+  padding:7px 14px;font-size:.88rem;font-weight:600;color:var(--text);
+  cursor:pointer;display:flex;align-items:center;gap:8px;user-select:none;
+  transition:all .2s;
+}
+.dd-trigger:hover{border-color:var(--accent)}
+.dd-trigger .arrow{font-size:.7rem;opacity:.7;transition:transform .2s}
+.dd-multiselect.open .dd-trigger .arrow{transform:rotate(180deg)}
+
+.dd-panel{
+  position:absolute;top:calc(100% + 6px);left:0;
+  min-width:240px;max-width:320px;
+  background:var(--bg-card-s);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);
+  border:1px solid var(--border);border-radius:12px;
+  box-shadow:var(--shadow-lg);padding:10px;display:none;
+  z-index:1000;
+}
+.dd-multiselect.open .dd-panel{display:block}
+
+.dd-actions{
+  display:flex;justify-content:space-between;gap:6px;
+  margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--border);
+}
+.dd-actions button{
+  background:var(--bar-bg);border:none;border-radius:6px;
+  padding:4px 10px;font-size:.75rem;font-weight:600;color:var(--text);
+  cursor:pointer;transition:all .15s;
+}
+.dd-actions button:hover{background:var(--accent);color:#fff}
+
+.dd-items{max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:3px}
+.dd-item{
+  display:flex;align-items:center;gap:8px;padding:6px 8px;
+  border-radius:6px;font-size:.84rem;color:var(--text);
+  cursor:pointer;user-select:none;transition:background .15s;
+}
+.dd-item:hover{background:var(--bar-bg)}
+.dd-item input[type=checkbox]{cursor:pointer;accent-color:var(--accent);width:15px;height:15px}
+
+/* ── KPIs ── */
+.kpi-grid{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+  gap:16px;margin-bottom:28px;
+}
+.kpi-card{
+  background:var(--kpi-bg);border:1px solid var(--kpi-border);
+  border-radius:var(--radius);padding:20px;color:var(--text);
+  box-shadow:var(--shadow);position:relative;overflow:hidden;
+  transition:transform .2s,box-shadow .2s;
+}
+.kpi-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-lg)}
+.kpi-label{font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-sub);margin-bottom:6px}
+.kpi-value{font-size:1.65rem;font-weight:800;letter-spacing:-.02em;color:var(--accent)}
+.kpi-sub{font-size:.78rem;color:var(--text-sub);margin-top:4px}
+
+/* ── Cards ── */
+.card{
+  background:var(--bg-card);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);
+  border:1px solid var(--border);border-radius:var(--radius);
+  padding:24px;margin-bottom:24px;box-shadow:var(--shadow);
+  transition:background .35s,border-color .35s;
+}
+.card-title{
+  font-size:1.02rem;font-weight:700;margin-bottom:16px;
+  display:flex;align-items:center;gap:8px;color:var(--text);
+}
+.subcard-title{
+  font-size:.9rem;font-weight:700;margin-bottom:12px;color:var(--text-sub);
+  text-transform:uppercase;letter-spacing:.04em;
+}
+.kpi-highlight{border:2px solid var(--accent) !important;background:var(--accent-light) !important}
+
+/* ── Tab buttons ── */
+.tabs{display:flex;gap:6px;margin-bottom:18px}
+.tab-btn{
+  background:var(--bar-bg);border:none;border-radius:8px;
+  padding:7px 16px;font-size:.82rem;font-weight:600;color:var(--text-sub);
+  cursor:pointer;transition:all .2s;
+}
+.tab-btn.active{background:var(--accent);color:#fff}
+.tab-btn:hover:not(.active){background:var(--border);color:var(--text)}
+
+/* ── Bar Charts (CSS) ── */
+.chart-container{position:relative}
+.bar-chart{display:flex;align-items:flex-end;gap:6px;height:260px;padding:0 4px}
+
+.bar-col{
+  flex:1;display:flex;flex-direction:column;align-items:center;
+  justify-content:flex-end;min-width:0;position:relative;
+}
+.bar{
+  width:100%;max-width:48px;border-radius:6px 6px 2px 2px;
+  background:var(--bar-fill);position:relative;
+  transition:height .4s cubic-bezier(.4,0,.2,1);
+  cursor:pointer;min-height:2px;
+}
+.bar:hover{opacity:.85;transform:scaleX(1.05)}
+
+/* Barra empilhada por turno */
+.bar-stack{
+  width:100%;max-width:48px;display:flex;flex-direction:column-reverse;
+  border-radius:6px 6px 2px 2px;overflow:hidden;cursor:pointer;min-height:2px;
+}
+.bar-stack:hover{opacity:.85;transform:scaleX(1.05)}
+.bar-seg{width:100%;transition:height .4s cubic-bezier(.4,0,.2,1);min-height:0}
+.bar-seg.t1{background:var(--turno1)}
+.bar-seg.t2{background:var(--turno2)}
+.bar-seg.t3{background:var(--turno3)}
+
+.turno-legend{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:14px;font-size:.78rem;color:var(--text-sub)}
+.turno-legend-item{display:flex;align-items:center;gap:6px}
+.turno-legend-swatch{width:12px;height:12px;border-radius:3px;display:inline-block}
+.turno-legend-swatch.t1{background:var(--turno1)}
+.turno-legend-swatch.t2{background:var(--turno2)}
+.turno-legend-swatch.t3{background:var(--turno3)}
+.bar-label{
+  font-size:.68rem;color:var(--text-sub);margin-top:6px;
+  text-align:center;word-break:break-word;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;max-width:100%;
+}
+.bar-val{
+  font-size:.68rem;font-weight:700;color:var(--text);
+  margin-bottom:4px;text-align:center;
+}
+
+/* Horizontal bars */
+.h-bar-row{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.h-bar-name{
+  flex:0 0 110px;font-size:.82rem;font-weight:600;
+  text-align:right;color:var(--text);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;
+}
+.h-bar-track{flex:1;height:26px;background:var(--bar-bg);border-radius:6px;overflow:hidden;position:relative}
+.h-bar-fill{
+  height:100%;border-radius:6px;background:var(--bar-fill);
+  transition:width .5s cubic-bezier(.4,0,.2,1);
+  display:flex;align-items:center;padding-left:10px;
+  font-size:.75rem;font-weight:700;color:#fff;
+  min-width:fit-content;
+}
+
+/* ── Grid layouts ── */
+.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+
+/* ── Ranking Table ── */
+.rank-table{width:100%;border-collapse:collapse}
+.rank-table th{
+  text-align:left;font-size:.75rem;font-weight:700;text-transform:uppercase;
+  letter-spacing:.05em;color:var(--text-sub);padding:10px 12px;
+  border-bottom:2px solid var(--border);
+}
+.rank-table td{
+  padding:10px 12px;font-size:.88rem;border-bottom:1px solid var(--border);
+  transition:background .15s;
+}
+.rank-table tr:hover td{background:var(--bar-bg)}
+.rank-num{
+  display:inline-flex;width:24px;height:24px;border-radius:50%;
+  align-items:center;justify-content:center;font-size:.75rem;font-weight:700;
+  background:var(--bar-bg);color:var(--text-sub);
+}
+.rank-1{background:var(--accent);color:#fff}
+.rank-2{background:var(--accent2);color:#fff}
+.rank-3{background:var(--accent3);color:#fff}
+.rank-bar-cell{width:40%}
+.rank-bar-bg{height:8px;background:var(--bar-bg);border-radius:4px;overflow:hidden}
+.oee-fabrica-row td{
+  font-weight:700;background:var(--accent-light);border-top:2px solid var(--accent);
+  color:var(--text);
+}
+.oee-fabrica-row:hover td{background:var(--accent-light)}
+.rank-bar-fg{height:100%;border-radius:4px;background:var(--bar-fill);transition:width .5s cubic-bezier(.4,0,.2,1)}
+
+/* ── Responsive ── */
+@media(max-width:900px){
+  .grid-3{grid-template-columns:1fr}
+  .grid-2{grid-template-columns:1fr}
+  .kpi-grid{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+}
+@media(max-width:600px){
+  .wrapper{padding:12px 10px 30px}
+  .header h1{font-size:1.2rem}
+  .bar-chart{height:200px}
+  .h-bar-name{flex:0 0 75px;font-size:.72rem}
+}
+
+/* ── Tooltip Flutuante ── */
+.tooltip{
+  position:fixed;background:var(--bg-card-s);color:var(--text);
+  border:1px solid var(--border);border-radius:12px;
+  padding:12px 16px;font-size:.82rem;
+  pointer-events:none;opacity:0;transition:opacity .15s ease-out;
+  z-index:9999;box-shadow:var(--shadow-lg);
+  backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);
+  min-width:220px;max-width:320px;max-height:360px;overflow-y:auto;
+}
+.tooltip::-webkit-scrollbar{width:4px}
+.tooltip::-webkit-scrollbar-track{background:transparent}
+.tooltip::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+.tooltip.show{opacity:1}
+.tip-header{
+  font-weight:700;font-size:.88rem;margin-bottom:8px;padding-bottom:6px;
+  border-bottom:1px solid var(--border);display:flex;
+  justify-content:space-between;align-items:center;gap:12px;
+}
+.tip-title{color:var(--text);font-weight:700}
+.tip-total{color:var(--accent);font-weight:800;font-size:.9rem}
+.tip-subtitle{
+  font-size:.7rem;font-weight:700;text-transform:uppercase;
+  letter-spacing:.05em;color:var(--text-sub);margin-top:4px;margin-bottom:6px;
+}
+.tip-list{display:flex;flex-direction:column;gap:4px}
+.tip-item{
+  display:flex;justify-content:space-between;align-items:center;
+  font-size:.8rem;padding:4px 8px;border-radius:6px;background:var(--bar-bg);
+}
+.tip-item-name{color:var(--text);font-weight:600;font-family:Consolas,Monaco,monospace}
+.tip-item-val{color:var(--accent);font-weight:700;margin-left:12px}
+
+/* ── No data ── */
+.no-data{
+  text-align:center;padding:40px;color:var(--text-sub);font-style:italic;
+}
+
+/* ── Modal de Detalhes ── */
+.modal-overlay{
+  position:fixed;inset:0;background:rgba(0,0,0,.55);
+  display:none;align-items:center;justify-content:center;
+  z-index:10000;padding:20px;
+}
+.modal-overlay.show{display:flex}
+.modal-box{
+  background:var(--bg-card-s);backdrop-filter:var(--glass);-webkit-backdrop-filter:var(--glass);
+  border:1px solid var(--border);border-radius:16px;
+  padding:24px;max-width:640px;width:100%;max-height:80vh;overflow-y:auto;
+  box-shadow:var(--shadow-lg);
+}
+.modal-header{
+  display:flex;justify-content:space-between;align-items:center;gap:10px;
+  margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--border);
+}
+.modal-title{font-size:1.05rem;font-weight:700;color:var(--text);flex-shrink:0}
+#modalBusca{
+  flex:1;min-width:0;max-width:180px;
+  background:var(--bg);border:1px solid var(--border);border-radius:8px;
+  padding:6px 10px;color:var(--text);font-size:.85rem;
+}
+#modalBusca:focus{outline:none;border-color:var(--accent)}
+.modal-close{
+  cursor:pointer;background:var(--bar-bg);border:none;border-radius:50%;
+  width:28px;height:28px;font-size:.95rem;color:var(--text);
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;
+}
+.modal-close:hover{background:var(--accent);color:#fff}
+.modal-dia{margin-bottom:18px}
+.modal-dia-header{
+  font-weight:700;font-size:.85rem;margin-bottom:8px;padding-bottom:6px;
+  border-bottom:1px solid var(--border);display:flex;justify-content:space-between;
+  color:var(--text);
+}
+.modal-dia-header .total{color:var(--accent)}
+.modal-evento{
+  display:flex;justify-content:space-between;gap:10px;
+  padding:6px 10px;border-radius:6px;background:var(--bar-bg);
+  margin-bottom:4px;font-size:.82rem;color:var(--text);
+}
+.modal-evento .val{color:var(--accent);font-weight:700;white-space:nowrap}
+/* ═══════════════════════ IMPRESSÃO / EXPORTAÇÃO EM PDF ═══════════════════════ */
+@media print {
+  /* Força um layout claro e legível no PDF, independente do tema usado na tela */
+  :root, [data-theme="dark"] {
+    --bg:        #ffffff;
+    --bg-card:   #ffffff;
+    --bg-card-s: #ffffff;
+    --text:      #0f172a;
+    --text-sub:  #475569;
+    --border:    #cbd5e1;
+    --accent:    #dc2626;
+    --bar-fill:  #dc2626;
+    --bar-bg:    #e2e8f0;
+    --kpi-bg:    #ffffff;
+    --kpi-border:#cbd5e1;
+    --turno1:    #fca5a5;
+    --turno2:    #dc2626;
+    --turno3:    #7f1d1d;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body { background: #ffffff !important; }
+  .wrapper { max-width: 100% !important; padding: 8px !important; }
+
+  /* Esconde tudo que só faz sentido interagindo na tela */
+  .header-actions button,
+  .theme-btn,
+  #modalBusca,
+  .tooltip,
+  .modal-overlay,
+  .dd-panel,
+  .btn-reset {
+    display: none !important;
+  }
+
+  /* Nunca corta um card, KPI ou linha de filtro no meio, entre uma página e outra */
+  .card,
+  .kpi-card,
+  .filter-bar,
+  .filter-group {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .card, .filter-bar {
+    box-shadow: none !important;
+    border: 1px solid var(--border) !important;
+    backdrop-filter: none !important;
+  }
+
+  .kpi-highlight {
+    border: 2px solid var(--accent) !important;
+    background: var(--accent-light) !important;
+  }
+
+  /* Evita que um gráfico comece bem no fim de uma página */
+  .grid-3, .grid-2 {
+    break-inside: avoid;
+  }
+}
+</style>
+<link rel="stylesheet" href="responsivo.css?v=controle">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+[hidden] { display: none !important; }
+body { border-top: 6px solid var(--accent); }
+.wrapper { width: 100%; }
+.abas-area { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.abas-area a, #entrar-controle {
+  display: inline-flex; align-items: center; padding: 6px 12px; text-decoration: none;
+  color: var(--accent); border: 1px solid var(--accent); border-radius: 4px;
+}
+.abas-area a[aria-current] { background: var(--accent); color: white; }
+.abas-area.abas-principais { z-index: 2000; background: var(--bg); }
+#acoes-importacao { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#estado-controle { margin: 12px 0; }
+#tabelaOEE { overflow-x: auto; }
+@media (max-width: 640px) {
+  .wrapper { padding: 12px; }
+  .header-actions, .filter-bar { min-width: 0; }
+  #acoes-importacao { width: 100%; }
+}
+@media print { .abas-area, #estado-controle, #entrar-controle { display: none !important; } }
+</style>
+</head>
+<body>
+<div class="modal-overlay" id="modalOverlay" onclick="if(event.target===this) fecharModal()">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-title" id="modalTitulo"></div>
+      <input type="text" id="modalBusca" placeholder="Buscar código..." oninput="filtrarModalProdutos()" style="display:none">
+      <button class="modal-close" onclick="fecharModal()">✕</button>
+    </div>
+    <div id="modalConteudo"></div>
+  </div>
+</div>
+<div class="tooltip" id="tooltip"></div>
+<main class="wrapper">
+  <nav class="abas-area abas-principais" id="abas-controle" aria-label="Áreas de produção" hidden>
+    <a href="index.html?area=injetoras" data-area="injetoras">Injetoras</a>
+    <a href="index.html?area=sopro" data-area="sopro">Sopro</a>
+    <a href="indicadores.html">Indicadores</a>
+    <a href="controle.html" aria-current="page">Controle</a>
+  </nav>
+  <p id="estado-controle" role="status">Verificando acesso…</p>
+  <a id="entrar-controle" href="index.html" hidden>Entrar no mapa</a>
+  <div id="conteudo-controle" hidden>
+
+  <!-- Header -->
+  <div class="header">
+    <h1>Controle de <span>Produção Diária</span></h1>
+    <div class="header-actions">
+      <div id="acoes-importacao" hidden>
+      <input type="file" id="xlsxUploadProducao" accept=".xlsx,.xls" style="display:none" onchange="handleXlsxUploadProducao(event)">
+      <button class="theme-btn" id="uploadBtnProducao" onclick="document.getElementById('xlsxUploadProducao').click()">
+        <span class="theme-icon">📁</span>
+        <span>Carregar XLSX Produção</span>
+      </button>
+      <span class="upload-status" id="uploadStatusProducao"></span>
+
+      <input type="file" id="xlsxUploadRefugo" accept=".xlsx,.xls" style="display:none" onchange="handleXlsxUploadRefugo(event)">
+      <button class="theme-btn" id="uploadBtnRefugo" onclick="document.getElementById('xlsxUploadRefugo').click()">
+        <span class="theme-icon">🗑️</span>
+        <span>Carregar XLSX Refugo</span>
+      </button>
+      <span class="upload-status" id="uploadStatusRefugo"></span>
+
+      <input type="file" id="xlsxUploadParadas" accept=".xlsx,.xls" style="display:none" onchange="handleXlsxUploadParadas(event)">
+      <button class="theme-btn" id="uploadBtnParadas" onclick="document.getElementById('xlsxUploadParadas').click()">
+        <span class="theme-icon">⏸️</span>
+        <span>Carregar XLSX Paradas</span>
+      </button>
+      <span class="upload-status" id="uploadStatusParadas"></span>
+
+      <button class="theme-btn" id="atualizarBtn" onclick="atualizarDashboard()" disabled style="opacity:.5;cursor:not-allowed">
+        <span class="theme-icon">🔄</span>
+        <span>Salvar no Supabase</span>
+      </button>
+      </div>
+      <span class="upload-status" id="syncStatus" role="status"></span>
+      <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">
+        <span class="theme-icon" id="themeIcon">🌙</span>
+        <span id="themeLabel">Escuro</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Top Filter Bar -->
+  <div class="filter-bar">
+    <div class="filter-group">
+      <label>De:</label>
+      <input type="date" id="filtroInicio" onchange="aplicarFiltros()">
+    </div>
+    <div class="filter-group">
+      <label>Até:</label>
+      <input type="date" id="filtroFim" onchange="aplicarFiltros()">
+    </div>
+
+    <!-- Dropdown: Tipo de Produto -->
+    <div class="dd-multiselect" id="ddTipoProduto">
+      <div class="dd-trigger" onclick="toggleDD('ddTipoProduto')">
+        <span>Tipo: <strong id="lblTipoProduto">Todos</strong></span>
+        <span class="arrow">▼</span>
+      </div>
+      <div class="dd-panel">
+        <div class="dd-actions">
+          <button onclick="checkAllDD('ddTipoProduto', true)">Marcar Todos</button>
+          <button onclick="checkAllDD('ddTipoProduto', false)">Desmarcar Todos</button>
+        </div>
+        <div class="dd-items" id="itemsTipoProduto"></div>
+      </div>
+    </div>
+
+    <!-- Dropdown: Categoria de Máquinas -->
+    <div class="dd-multiselect" id="ddCategoria">
+      <div class="dd-trigger" onclick="toggleDD('ddCategoria')">
+        <span>Categoria: <strong id="lblCategoria">Todas</strong></span>
+        <span class="arrow">▼</span>
+      </div>
+      <div class="dd-panel">
+        <div class="dd-actions">
+          <button onclick="checkAllDD('ddCategoria', true)">Marcar Todas</button>
+          <button onclick="checkAllDD('ddCategoria', false)">Desmarcar Todas</button>
+        </div>
+        <div class="dd-items" id="itemsCategoria"></div>
+      </div>
+    </div>
+
+    <!-- Dropdown: Máquina (Ordenadas) -->
+    <div class="dd-multiselect" id="ddMaquina">
+      <div class="dd-trigger" onclick="toggleDD('ddMaquina')">
+        <span>Máquinas: <strong id="lblMaquina">Todas</strong></span>
+        <span class="arrow">▼</span>
+      </div>
+      <div class="dd-panel">
+        <div class="dd-actions">
+          <button onclick="checkAllDD('ddMaquina', true)">Marcar Todas</button>
+          <button onclick="checkAllDD('ddMaquina', false)">Desmarcar Todas</button>
+        </div>
+        <div class="dd-items" id="itemsMaquina"></div>
+      </div>
+    </div>
+
+    <!-- Dropdown: Turno -->
+    <div class="dd-multiselect" id="ddTurno">
+      <div class="dd-trigger" onclick="toggleDD('ddTurno')">
+        <span>Turno: <strong id="lblTurno">Todos</strong></span>
+        <span class="arrow">▼</span>
+      </div>
+      <div class="dd-panel">
+        <div class="dd-actions">
+          <button onclick="checkAllDD('ddTurno', true)">Marcar Todos</button>
+          <button onclick="checkAllDD('ddTurno', false)">Desmarcar Todos</button>
+        </div>
+        <div class="dd-items" id="itemsTurno"></div>
+      </div>
+    </div>
+
+    <div class="filter-group">
+      <label>Buscar:</label>
+      <input type="text" id="campoBusca" placeholder="Código do item ou setor..." oninput="aplicarFiltros()">
+    </div>
+
+    <button class="btn-reset" onclick="resetarTudo()">Limpar Filtros</button>
+    <button class="btn-reset" id="btnExportarPDF" onclick="exportarDashboardPDF()" style="border-color:var(--accent);color:var(--accent)">📄 Exportar PDF</button>
+  </div>
+
+  <!-- KPIs -->
+  <div class="kpi-grid" id="kpiGrid"></div>
+
+  <!-- Indicadores de OEE -->
+  <div class="card">
+    <div class="card-title">Indicadores de OEE — Sopros e Injetoras Grandes</div>
+    <div id="tabelaOEE"></div>
+  </div>
+
+  <!-- Main chart: daily/weekly/monthly -->
+  <div class="card">
+    <div class="card-title">Produção por Período</div>
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="diaria" onclick="setTab(this,'periodo')">Diária</button>
+      <button class="tab-btn" data-tab="semanal" onclick="setTab(this,'periodo')">Semanal</button>
+      <button class="tab-btn" data-tab="mensal" onclick="setTab(this,'periodo')">Mensal</button>
+    </div>
+    <div class="turno-legend" id="legendaPeriodo"></div>
+    <div id="chartPeriodo" class="chart-container"></div>
+  </div>
+
+  <!-- Category breakdowns -->
+  <div class="grid-3">
+    <div class="card">
+      <div class="card-title">Por Máquina</div>
+      <div id="chartMaquina" class="chart-container"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Por Turno</div>
+      <div id="chartTurno" class="chart-container"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Por Dia da Semana</div>
+      <div id="chartDiaSemana" class="chart-container"></div>
+    </div>
+  </div>
+
+  <!-- Indicadores de Paradas -->
+  <div class="card">
+    <div class="card-title">Indicadores de Paradas de Máquina</div>
+    <div class="grid-3">
+      <div>
+        <div class="subcard-title">Máquina que Mais Fica Parada</div>
+        <div id="chartMaquinaParada" class="chart-container"></div>
+      </div>
+      <div>
+        <div class="subcard-title">Maior Motivo de Parada</div>
+        <div id="chartMotivoParada" class="chart-container"></div>
+      </div>
+      <div>
+        <div class="subcard-title">Turno com Mais Máquina Parada</div>
+        <div id="chartTurnoParada" class="chart-container"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Indicadores de Refugo -->
+  <div class="card">
+    <div class="card-title">Indicadores de Refugo</div>
+    <div class="kpi-grid" id="kpiRefugoGrid" style="margin-bottom:24px"></div>
+    <div class="grid-2">
+      <div>
+        <div class="subcard-title">Ranking de Causas de Refugo</div>
+        <div id="chartCausasRefugo" class="chart-container"></div>
+      </div>
+      <div>
+        <div class="subcard-title">Itens com Mais Refugo</div>
+        <div id="chartItensRefugo" class="chart-container"></div>
+      </div>
+    </div>
+  </div>
+
+  </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+// ═══════════════════════ DATA & CATEGORIZATION ═══════════════════════
+const clienteControle = window.supabase?.createClient(
+  "https://cpyhnzfoqygcfdbrfqfn.supabase.co",
+  "sb_publishable_oR5Osoj92IAsGdWE99YqfA_eogvjRyj"
+);
+let sessaoControle;
+let versaoAcessoControle = 0;
+let revisaoControle;
+let podeImportar = false;
+let salvandoControle = false;
+let uploadsEmLeitura = 0;
+let DADOS_BRUTOS = [];
+let REFUGO_BRUTOS = [];
+
+// Mapeamento de categorias e tipo de produto por Máquina
+const MAQUINA_INFO = {
+  'injetora 1':   { cat: 'Injetoras Grandes', tipo: 'Produto Acabado' },
+  'injetora 2':   { cat: 'Injetoras Grandes', tipo: 'Produto Acabado' },
+  'injetora 3':   { cat: 'Injetoras Grandes', tipo: 'Produto Acabado' },
+  'injetora 4':   { cat: 'Injetoras Grandes', tipo: 'Produto Acabado' },
+  'injetora 5':   { cat: 'Injetoras Grandes', tipo: 'Produto Acabado' },
+  'injetora 6':   { cat: 'Injetoras Pequenas', tipo: 'Produto Semi Acabado' },
+  'injetora 7':   { cat: 'Injetoras Pequenas', tipo: 'Produto Semi Acabado' },
+  'injetora 8':   { cat: 'Injetoras Pequenas', tipo: 'Produto Semi Acabado' },
+  'injetora 9':   { cat: 'Injetoras Pequenas', tipo: 'Produto Semi Acabado' },
+  'injetora 10':  { cat: 'Injetoras Pequenas', tipo: 'Produto Semi Acabado' },
+  'sopro 1':      { cat: 'Sopros',            tipo: 'Produto Semi Acabado' },
+  'sopro 2':      { cat: 'Sopros',            tipo: 'Produto Semi Acabado' },
+  'sopro 3':      { cat: 'Sopros',            tipo: 'Produto Semi Acabado' },
+  'sopro 4':      { cat: 'Sopros',            tipo: 'Produto Semi Acabado' },
+  'rebarbação':   { cat: 'Setor Rebarbação',  tipo: 'Produto Semi Acabado' },
+  'pu':           { cat: 'Setor PU / Montagem', tipo: 'Produto Semi Acabado' },
+  'montagem':     { cat: 'Setor PU / Montagem', tipo: 'Produto Semi Acabado' },
+  'retrabalho':   { cat: 'Setor PU / Montagem', tipo: 'Produto Semi Acabado' }
+};
+
+function getInfo(maq) {
+  return Object.hasOwn(MAQUINA_INFO, maq) ? MAQUINA_INFO[maq] : { cat: 'Outros', tipo: 'Produto Semi Acabado' };
+}
+
+let dadosFiltrados = [...DADOS_BRUTOS];
+let refugoFiltrado = [...REFUGO_BRUTOS];
+// Paradas ainda não tem dados embutidos no arquivo — só é populado via upload de XLSX.
+let PARADAS_BRUTOS = [];
+let paradasFiltrado = [...PARADAS_BRUTOS];
+let tabAtiva = { periodo: 'diaria' };
+
+// ═══════════════════════ THEME ═══════════════════════
+function toggleTheme() {
+  const html = document.documentElement;
+  const dark = html.getAttribute('data-theme') === 'dark';
+  html.setAttribute('data-theme', dark ? 'light' : 'dark');
+  document.getElementById('themeIcon').textContent = dark ? '🌙' : '☀️';
+  document.getElementById('themeLabel').textContent = dark ? 'Escuro' : 'Claro';
+  localStorage.setItem('theme', dark ? 'light' : 'dark');
+}
+(function() {
+  const saved = localStorage.getItem('theme');
+  if (saved === 'dark') {
+    document.documentElement.setAttribute('data-theme','dark');
+    document.getElementById('themeIcon').textContent = '☀️';
+    document.getElementById('themeLabel').textContent = 'Claro';
+  }
+})();
+
+// ═══════════════════════ MULTISELECT DROPDOWN LOGIC ═══════════════════════
+// Ordenação sequencial solicitada: Injetoras 1-10, Sopros 1-4, Rebarbação, Montagem, Retrabalho
+const MAQUINAS_MESTRA_JS = ["injetora 1", "injetora 2", "injetora 3", "injetora 4", "injetora 5", "injetora 6", "injetora 7", "injetora 8", "injetora 9", "injetora 10", "sopro 1", "sopro 2", "sopro 3", "sopro 4", "rebarbação", "pu", "montagem", "retrabalho"];
+
+// Descrições recebidas com a base privada do Controle.
+let DESCRICOES_PRODUTOS = Object.create(null);
+let MAQUINAS_ORDENADAS_JS = ["injetora 1", "injetora 2", "injetora 3", "injetora 4", "injetora 5", "injetora 6", "injetora 7", "injetora 8", "injetora 9", "injetora 10", "sopro 1", "sopro 2", "rebarbação", "montagem", "retrabalho"];
+
+const OPCOES = {
+  ddTipoProduto: [
+    { id: 'Produto Acabado', label: 'Produto Acabado (Inj. Grandes)' },
+    { id: 'Produto Semi Acabado', label: 'Produto Semi Acabado (Inj. Peq, Sopros, Rebarbação, PU)' }
+  ],
+  ddCategoria: [
+    { id: 'Injetoras Grandes', label: 'Injetoras Grandes (1 a 5)' },
+    { id: 'Injetoras Pequenas', label: 'Injetoras Pequenas (6 a 10)' },
+    { id: 'Sopros', label: 'Sopros (1 a 4)' },
+    { id: 'Setor Rebarbação', label: 'Setor de Rebarbação' },
+    { id: 'Setor PU / Montagem', label: 'Setor PU / Montagem' }
+  ],
+  ddMaquina: MAQUINAS_ORDENADAS_JS.map(m => ({ id: m, label: m })),
+  ddTurno: [
+    { id: '1°', label: '1° Turno' },
+    { id: '2°', label: '2° Turno' },
+    { id: '3°', label: '3° Turno' }
+  ]
+};
+
+// Estado dos filtros (Sets com os IDs selecionados)
+const SEL = {};
+Object.keys(OPCOES).forEach(ddId => {
+  SEL[ddId] = new Set(OPCOES[ddId].map(o => o.id));
+});
+
+function initDropdowns() {
+  Object.keys(OPCOES).forEach(ddId => {
+    const container = document.getElementById(ddId.replace('dd', 'items'));
+    let html = '';
+    OPCOES[ddId].forEach(opt => {
+      html += `<label class="dd-item">
+        <input type="checkbox" value="${escaparHtml(opt.id)}" checked onchange="onCheckChange('${ddId}')">
+        <span>${escaparHtml(opt.label)}</span>
+      </label>`;
+    });
+    container.innerHTML = html;
+  });
+  updateLabels();
+}
+
+function toggleDD(id) {
+  const target = document.getElementById(id);
+  const isOpen = target.classList.contains('open');
+  document.querySelectorAll('.dd-multiselect').forEach(d => d.classList.remove('open'));
+  if (!isOpen) target.classList.add('open');
+}
+
+// Fecha dropdowns ao clicar fora
+document.addEventListener('click', e => {
+  if (!e.target.closest('.dd-multiselect')) {
+    document.querySelectorAll('.dd-multiselect').forEach(d => d.classList.remove('open'));
+  }
+});
+
+function onCheckChange(ddId) {
+  const container = document.getElementById(ddId.replace('dd', 'items'));
+  const checked = Array.from(container.querySelectorAll('input:checked')).map(i => i.value);
+  SEL[ddId] = new Set(checked);
+  updateLabels();
+  aplicarFiltros();
+}
+
+function checkAllDD(ddId, check) {
+  const container = document.getElementById(ddId.replace('dd', 'items'));
+  container.querySelectorAll('input').forEach(i => i.checked = check);
+  onCheckChange(ddId);
+}
+
+function updateLabels() {
+  const mapaLabel = {
+    ddTipoProduto: 'lblTipoProduto',
+    ddCategoria: 'lblCategoria',
+    ddMaquina: 'lblMaquina',
+    ddTurno: 'lblTurno'
+  };
+  Object.keys(mapaLabel).forEach(ddId => {
+    const lbl = document.getElementById(mapaLabel[ddId]);
+    const total = OPCOES[ddId].length;
+    const count = SEL[ddId].size;
+    if (count === total) lbl.textContent = 'Todas (' + count + ')';
+    else if (count === 0) lbl.textContent = 'Nenhuma';
+    else lbl.textContent = count + ' / ' + total;
+  });
+}
+
+// ═══════════════════════ FILTRAGEM DINÂMICA ═══════════════════════
+function aplicarFiltros() {
+  const ini = document.getElementById('filtroInicio').value;
+  const fim = document.getElementById('filtroFim').value;
+  const busca = document.getElementById('campoBusca').value.trim().toLowerCase();
+
+  dadosFiltrados = DADOS_BRUTOS.filter(r => {
+    if (ini && r.DATA < ini) return false;
+    if (fim && r.DATA > fim) return false;
+
+    const info = getInfo(r.CT);
+    if (!SEL.ddTipoProduto.has(info.tipo)) return false;
+    if (!SEL.ddCategoria.has(info.cat)) return false;
+    if (!SEL.ddMaquina.has(r.CT)) return false;
+    if (!SEL.ddTurno.has(r.TURNO)) return false;
+    if (busca && !String(r.CODIGO).toLowerCase().includes(busca) && !r.CT.includes(busca)) return false;
+
+    return true;
+  });
+
+  refugoFiltrado = REFUGO_BRUTOS.filter(r => {
+    if (ini && r.DATA < ini) return false;
+    if (fim && r.DATA > fim) return false;
+
+    const info = getInfo(r.SETOR);
+    if (!SEL.ddTipoProduto.has(info.tipo)) return false;
+    if (!SEL.ddCategoria.has(info.cat)) return false;
+    if (!SEL.ddMaquina.has(r.SETOR)) return false;
+    if (!SEL.ddTurno.has(r.TURNO)) return false;
+    if (busca && !String(r['CODIGO DO PRODUTO']).toLowerCase().includes(busca) && !r.SETOR.includes(busca)) return false;
+
+    return true;
+  });
+
+  paradasFiltrado = PARADAS_BRUTOS.filter(r => {
+    if (ini && r.DATA < ini) return false;
+    if (fim && r.DATA > fim) return false;
+
+    const info = getInfo(r.CT);
+    if (!SEL.ddTipoProduto.has(info.tipo)) return false;
+    if (!SEL.ddCategoria.has(info.cat)) return false;
+    if (!SEL.ddMaquina.has(r.CT)) return false;
+    if (!SEL.ddTurno.has(r.TURNO)) return false;
+    if (busca && !String(r['CODIGO DO PRODUTO']).toLowerCase().includes(busca) && !r.CT.includes(busca)) return false;
+
+    return true;
+  });
+
+  renderAll();
+}
+
+function resetarTudo() {
+  const datasProducao = DADOS_BRUTOS.map(r => r.DATA).filter(ehDataISOValida);
+  const datasRefugo = REFUGO_BRUTOS.map(r => r.DATA).filter(ehDataISOValida);
+  const datasParadas = PARADAS_BRUTOS.map(r => r.DATA).filter(ehDataISOValida);
+  const datasValidas = [...datasProducao, ...datasRefugo, ...datasParadas].sort();
+  if (datasValidas.length) {
+    document.getElementById('filtroInicio').value = datasValidas[0];
+    document.getElementById('filtroFim').value = datasValidas[datasValidas.length - 1];
+  }
+  document.getElementById('campoBusca').value = '';
+  Object.keys(OPCOES).forEach(ddId => {
+    SEL[ddId] = new Set(OPCOES[ddId].map(o => o.id));
+    const container = document.getElementById(ddId.replace('dd', 'items'));
+    container.querySelectorAll('input').forEach(i => i.checked = true);
+  });
+  updateLabels();
+  dadosFiltrados = [...DADOS_BRUTOS];
+  refugoFiltrado = [...REFUGO_BRUTOS];
+  paradasFiltrado = [...PARADAS_BRUTOS];
+  renderAll();
+}
+
+// ═══════════════════════ EXPORTAR DASHBOARD EM PDF ═══════════════════════
+// Usa a impressão nativa do navegador (janela "Salvar como PDF") em vez de
+// fotografar a tela — o próprio navegador evita cortar cards no meio,
+// respeitando as regras de impressão definidas no CSS (@media print).
+function exportarDashboardPDF() {
+  fecharModal();
+  window.print();
+}
+
+// ═══════════════════════ CARREGAR / SINCRONIZAR COM A NUVEM ═══════════════════════
+function normalizarProducaoDaNuvem(registros) {
+  return (registros || [])
+    .map(r => ({
+      OP: (r.OP === '' || r.OP === undefined) ? null : r.OP,
+      CT: String(r.CT ?? '').toLowerCase().trim(),
+      DATA: normalizarDataValor(r.DATA),
+      CODIGO: parseInt(r.CODIGO, 10) || 0,
+      'QUANTIDADE PRODUZIDA': parseInt(r['QUANTIDADE PRODUZIDA'], 10) || 0,
+      TURNO: normalizarTurno(r.TURNO)
+    }))
+    .filter(r => r.CT);
+}
+
+function normalizarRefugoDaNuvem(registros) {
+  return (registros || [])
+    .map(r => ({
+      OP: (r.OP === '' || r.OP === undefined) ? null : r.OP,
+      SETOR: String(r.SETOR ?? '').toLowerCase().trim(),
+      DATA: normalizarDataValor(r.DATA),
+      'CODIGO DO PRODUTO': parseInt(r['CODIGO DO PRODUTO'], 10) || 0,
+      'CODIGO DO REFUGO': parseInt(r['CODIGO DO REFUGO'], 10) || 0,
+      'DESCRIÇÃO REFUGO': String(r['DESCRIÇÃO REFUGO'] ?? '').trim(),
+      QUANTIDADE: parseInt(r.QUANTIDADE, 10) || 0,
+      TURNO: normalizarTurno(r.TURNO)
+    }))
+    .filter(r => r.SETOR);
+}
+
+function normalizarParadasDaNuvem(registros) {
+  return (registros || [])
+    .map(r => ({
+      OP: (r.OP === '' || r.OP === undefined) ? null : r.OP,
+      CT: String(r.CT ?? '').toLowerCase().trim(),
+      DATA: normalizarDataValor(r.DATA),
+      'CODIGO DO PRODUTO': parseInt(r['CODIGO DO PRODUTO'], 10) || 0,
+      TURNO: normalizarTurno(r.TURNO),
+      'CODIGO DA PARADA': parseInt(r['CODIGO DA PARADA'], 10) || 0,
+      'DESCRICAO DA PARADA': String(r['DESCRICAO DA PARADA'] ?? '').trim(),
+      'INICIO DA PARADA': normalizarHoraValor(r['INICIO DA PARADA']),
+      'FINAL DA PARADA': normalizarHoraValor(r['FINAL DA PARADA'])
+    }))
+    .filter(r => r.CT);
+}
+
+async function carregarDadosDaNuvem(sessao) {
+  if (sessao && sessaoControle?.user.id === sessao.user.id && revisaoControle !== undefined) return;
+  const versao = ++versaoAcessoControle;
+  const estado = document.getElementById('estado-controle');
+  const conteudo = document.getElementById('conteudo-controle');
+  const abas = document.getElementById('abas-controle');
+  const entrar = document.getElementById('entrar-controle');
+
+  sessaoControle = sessao;
+  revisaoControle = undefined;
+  podeImportar = false;
+  salvandoControle = false;
+  uploadsEmLeitura = 0;
+  fecharModal();
+  hideTip();
+  document.getElementById('modalConteudo').replaceChildren();
+  tip.replaceChildren();
+  conteudo.hidden = abas.hidden = true;
+  estado.hidden = false;
+  entrar.hidden = Boolean(sessao);
+  DADOS_BRUTOS = [];
+  REFUGO_BRUTOS = [];
+  PARADAS_BRUTOS = [];
+  DESCRICOES_PRODUTOS = Object.create(null);
+  dadosFiltrados = refugoFiltrado = paradasFiltrado = [];
+  Object.keys(chartDataStore).forEach(chave => delete chartDataStore[chave]);
+  conteudo.querySelectorAll('.chart-container, .kpi-grid, #tabelaOEE').forEach(elemento => elemento.replaceChildren());
+  dadosPendentesProducao = dadosPendentesRefugo = dadosPendentesParadas = null;
+
+  if (!sessao) {
+    estado.textContent = 'Entre com sua conta para abrir o Controle de Produção.';
+    return;
+  }
+
+  estado.textContent = 'Carregando Controle de Produção…';
+  try {
+    const {data: perfil, error: erroPerfil} = await clienteControle.rpc('mapa_perfil');
+    if (versao !== versaoAcessoControle) return;
+    if (erroPerfil) throw erroPerfil;
+    if (perfil !== 'admin' && perfil !== 'operacao') {
+      estado.textContent = 'Esta conta ainda não tem acesso ao Controle.';
+      entrar.hidden = false;
+      return;
+    }
+
+    podeImportar = perfil === 'admin';
+    for (const link of abas.querySelectorAll('[data-area]')) {
+      link.href = (podeImportar ? 'index.html' : 'publico.html') + '?area=' + link.dataset.area;
+    }
+    abas.hidden = false;
+
+    const {data, error} = await clienteControle.rpc('fabrica_controle_ler');
+    if (versao !== versaoAcessoControle) return;
+    if (error) throw error;
+    revisaoControle = data.revisao;
+    DESCRICOES_PRODUTOS = Object.assign(Object.create(null), data.dados.materiais ?? {});
+    aplicarNovosDados({
+      producao: normalizarProducaoDaNuvem(data.dados.producao),
+      refugo: normalizarRefugoDaNuvem(data.dados.refugo),
+      paradas: normalizarParadasDaNuvem(data.dados.paradas)
+    });
+    document.getElementById('acoes-importacao').hidden = !podeImportar;
+    for (const id of ['uploadStatusProducao', 'uploadStatusRefugo', 'uploadStatusParadas', 'syncStatus']) {
+      document.getElementById(id).textContent = '';
+    }
+    habilitarBotaoAtualizar();
+    estado.hidden = true;
+    conteudo.hidden = false;
+  } catch (erro) {
+    if (versao !== versaoAcessoControle) return;
+    estado.textContent = erro.code === 'PGRST202' || erro.code === '42883'
+      ? 'O Controle aguarda a configuração do Supabase.'
+      : 'Não foi possível carregar o Controle. Atualize a página para tentar novamente.';
+  }
+}
+
+// ═══════════════════════ UPLOAD / ATUALIZAÇÃO VIA XLSX ═══════════════════════
+// Os uploads de Produção e Refugo são independentes ao carregar, mas o botão
+// "Atualizar" aplica ambos juntos e recalcula filtros compartilhados
+// (lista de máquinas e período de datas) considerando os dois datasets.
+let dadosPendentesProducao = null; // produção lida do XLSX, aguardando confirmação
+let dadosPendentesRefugo = null;   // refugo lido do XLSX, aguardando confirmação
+let dadosPendentesParadas = null;  // paradas lidas do XLSX, aguardando confirmação
+
+function normalizarTurno(valor) {
+  const texto = String(valor ?? '').trim();
+  const turno = texto.match(/^([1-3])(?:\s*[°º])?(?:\s+turno)?$/i);
+  return turno ? turno[1] + '°' : texto;
+}
+
+function normalizarDataValor(v) {
+  if (v instanceof Date) {
+    // usa componentes UTC para evitar deslocamento de fuso horário
+    const ano = v.getUTCFullYear();
+    const mes = String(v.getUTCMonth() + 1).padStart(2, '0');
+    const dia = String(v.getUTCDate()).padStart(2, '0');
+    return `${ano}-${mes}-${dia}`;
+  }
+  // Número de série de data (Excel/Sheets), caso a célula não tenha sido
+  // reconhecida como data e volte como número puro em vez de texto.
+  if (typeof v === 'number' && isFinite(v) && v > 0) {
+    const dataBase = new Date(Date.UTC(1899, 11, 30));
+    const dataConvertida = new Date(dataBase.getTime() + v * 86400000);
+    const ano = dataConvertida.getUTCFullYear();
+    const mes = String(dataConvertida.getUTCMonth() + 1).padStart(2, '0');
+    const dia = String(dataConvertida.getUTCDate()).padStart(2, '0');
+    return `${ano}-${mes}-${dia}`;
+  }
+  const str = String(v ?? '').trim();
+  // Caso chegue um datetime completo (ex: "2026-08-07T03:00:00.000Z"),
+  // usa só a parte da data, descartando hora/fuso.
+  const dataComHora = str.match(/^(\d{4}-\d{2}-\d{2})T/);
+  if (dataComHora) return dataComHora[1];
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+  const m = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+  return str;
+}
+
+// Confirma que a string está no formato AAAA-MM-DD e é uma data real,
+// para nunca atribuir um valor inválido/estranho aos campos De/Até
+// (o navegador simplesmente esvazia o campo quando isso acontece).
+function ehDataISOValida(str) {
+  if (typeof str !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(str)) return false;
+  const d = new Date(str + 'T00:00:00Z');
+  return !isNaN(d.getTime());
+}
+
+// ═══════════════════════ LIMPEZA DE DADOS (baseada no limpeza.py) ═══════════════════════
+// Replica a lógica do script Python de limpeza: remove linhas duplicadas
+// (mantém a primeira ocorrência) e corrige datas com ano fora do padrão,
+// substituindo o ano pelo ano da linha imediatamente anterior.
+
+function removerDuplicatasExatas(registros) {
+  const vistos = new Set();
+  const resultado = [];
+  registros.forEach(r => {
+    const chave = JSON.stringify(r);
+    if (!vistos.has(chave)) {
+      vistos.add(chave);
+      resultado.push(r);
+    }
+  });
+  return { registros: resultado, removidas: registros.length - resultado.length };
+}
+
+function detectarAnoPredominante(datas) {
+  const contagem = Object.create(null);
+  datas.forEach(d => {
+    if (!d || d.length < 4) return;
+    const ano = d.slice(0, 4);
+    contagem[ano] = (contagem[ano] || 0) + 1;
+  });
+  let anoPredominante = null, max = -1;
+  Object.entries(contagem).forEach(([ano, qtd]) => {
+    if (qtd > max) { max = qtd; anoPredominante = ano; }
+  });
+  return anoPredominante;
+}
+
+function corrigirAnoNaData(dataStr, anoCorreto) {
+  if (!dataStr || dataStr.length < 10) return dataStr;
+  const [, mes, dia] = dataStr.split('-');
+  const anoNum = parseInt(anoCorreto, 10);
+  const mesNum = parseInt(mes, 10);
+  let diaNum = parseInt(dia, 10);
+  // Trata 29/fev em ano não-bissexto, igual ao script Python
+  const bissexto = (anoNum % 4 === 0 && anoNum % 100 !== 0) || (anoNum % 400 === 0);
+  if (mesNum === 2 && diaNum === 29 && !bissexto) diaNum = 28;
+  return `${anoCorreto}-${mes}-${String(diaNum).padStart(2, '0')}`;
+}
+
+function corrigirDatasAnomalas(registros) {
+  if (!registros.length) return { registros, corrigidas: 0 };
+  const anoPredominante = detectarAnoPredominante(registros.map(r => r.DATA));
+  if (!anoPredominante) return { registros, corrigidas: 0 };
+
+  let corrigidas = 0;
+  const resultado = registros.map(r => ({ ...r }));
+  resultado.forEach((r, idx) => {
+    if (!r.DATA || r.DATA.length < 10) return;
+    const ano = r.DATA.slice(0, 4);
+    if (ano !== anoPredominante) {
+      // usa o ano da linha anterior (já corrigida, se for o caso), igual ao script Python
+      const anoAnterior = idx > 0 ? resultado[idx - 1].DATA.slice(0, 4) : anoPredominante;
+      r.DATA = corrigirAnoNaData(r.DATA, anoAnterior);
+      corrigidas++;
+    }
+  });
+  return { registros: resultado, corrigidas };
+}
+
+// Corrige erros de digitação no nome da máquina (CT), comparando a palavra
+// digitada com os nomes conhecidos de setor/tipo de máquina e corrigindo
+// automaticamente quando a diferença é pequena o suficiente para ser,
+// quase certamente, um erro de digitação (ex: "inejtora 5" -> "injetora 5").
+const PALAVRAS_MAQUINA_CONHECIDAS = ['injetora', 'sopro', 'rebarbação', 'montagem', 'retrabalho', 'pu'];
+
+function distanciaLevenshtein(a, b) {
+  const m = a.length, n = b.length;
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = 0; i <= m; i++) dp[i][0] = i;
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      if (a[i - 1] === b[j - 1]) dp[i][j] = dp[i - 1][j - 1];
+      else dp[i][j] = 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
+    }
+  }
+  return dp[m][n];
+}
+
+function corrigirTypoMaquina(nomeMaquina) {
+  const match = nomeMaquina.match(/^(.*?)\s*(\d+)?$/);
+  if (!match) return nomeMaquina;
+
+  const palavra = match[1].trim();
+  const numero = match[2] || '';
+  if (!palavra) return nomeMaquina;
+
+  let palavraFinal = palavra;
+
+  // Só tenta corrigir erro de digitação se a palavra ainda não for conhecida
+  if (!PALAVRAS_MAQUINA_CONHECIDAS.includes(palavra)) {
+    let melhor = null;
+    let melhorDist = Infinity;
+    PALAVRAS_MAQUINA_CONHECIDAS.forEach(candidata => {
+      const d = distanciaLevenshtein(palavra, candidata);
+      if (d < melhorDist) { melhorDist = d; melhor = candidata; }
+    });
+
+    // Só corrige se a diferença for pequena o bastante (evita "inventar"
+    // correções erradas em nomes de setor genuinamente diferentes/novos)
+    // Palavras curtas (ex: "pu") usam limite mais rígido, senão qualquer
+    // texto curto acaba "virando" PU por engano.
+    const limiteDistancia = melhor.length <= 3 ? 1 : Math.max(2, Math.floor(melhor.length * 0.35));
+    if (melhor && melhorDist <= limiteDistancia) {
+      palavraFinal = melhor;
+    }
+  }
+
+  // Sempre normaliza o espaço entre a palavra e o número (ex: "injetora1" -> "injetora 1"),
+  // mesmo quando a palavra já estava certa e não precisou de correção de digitação.
+  return numero ? `${palavraFinal} ${numero}` : palavraFinal;
+}
+
+function limparRegistrosProducao(registros) {
+  const semDuplicatas = removerDuplicatasExatas(registros);
+  const semAnomaliasDeData = corrigirDatasAnomalas(semDuplicatas.registros);
+
+  let nomesMaquinaCorrigidos = 0;
+  const registrosFinais = semAnomaliasDeData.registros.map(r => {
+    const ctCorrigido = corrigirTypoMaquina(r.CT);
+    if (ctCorrigido !== r.CT) nomesMaquinaCorrigidos++;
+    return { ...r, CT: ctCorrigido };
+  });
+
+  return {
+    registros: registrosFinais,
+    duplicatasRemovidas: semDuplicatas.removidas,
+    datasCorrigidas: semAnomaliasDeData.corrigidas,
+    nomesMaquinaCorrigidos
+  };
+}
+
+function parseXLSXProducao(arrayBuffer) {
+  if (typeof XLSX === 'undefined') {
+    throw new Error('Biblioteca de leitura de XLSX não carregou (é necessária conexão com a internet na primeira vez).');
+  }
+  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
+  const nomeAba = workbook.SheetNames[0];
+  if (!nomeAba) throw new Error('A planilha não contém nenhuma aba.');
+  const planilha = workbook.Sheets[nomeAba];
+  const linhas = XLSX.utils.sheet_to_json(planilha, { raw: true, defval: '' });
+  if (!linhas.length) throw new Error('Planilha vazia ou sem linhas de dados.');
+
+  const mapaChaves = Object.create(null);
+  Object.keys(linhas[0]).forEach(k => { mapaChaves[k.trim().toUpperCase()] = k; });
+
+  const obrigatorias = ['CT', 'DATA', 'CODIGO', 'QUANTIDADE PRODUZIDA', 'TURNO'];
+  const faltando = obrigatorias.filter(c => !(c in mapaChaves));
+  if (faltando.length > 0) {
+    throw new Error('Colunas ausentes na planilha de produção: ' + faltando.join(', '));
+  }
+  const temOP = 'OP' in mapaChaves; // coluna OP é opcional
+
+  const registros = linhas
+    .map(linha => ({
+      OP: temOP ? (linha[mapaChaves['OP']] === '' ? null : linha[mapaChaves['OP']]) : null,
+      CT: String(linha[mapaChaves['CT']] ?? '').toLowerCase().trim(),
+      DATA: normalizarDataValor(linha[mapaChaves['DATA']]),
+      CODIGO: parseInt(linha[mapaChaves['CODIGO']], 10) || 0,
+      'QUANTIDADE PRODUZIDA': parseInt(linha[mapaChaves['QUANTIDADE PRODUZIDA']], 10) || 0,
+      TURNO: normalizarTurno(linha[mapaChaves['TURNO']])
+    }))
+    .filter(r => r.CT); // descarta linhas em branco
+
+  if (!registros.length) throw new Error('Nenhum registro válido encontrado na planilha de produção.');
+  return limparRegistrosProducao(registros);
+}
+
+function parseXLSXRefugo(arrayBuffer) {
+  if (typeof XLSX === 'undefined') {
+    throw new Error('Biblioteca de leitura de XLSX não carregou (é necessária conexão com a internet na primeira vez).');
+  }
+  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
+  const nomeAba = workbook.SheetNames[0];
+  if (!nomeAba) throw new Error('A planilha não contém nenhuma aba.');
+  const planilha = workbook.Sheets[nomeAba];
+  const linhas = XLSX.utils.sheet_to_json(planilha, { raw: true, defval: '' });
+  if (!linhas.length) throw new Error('Planilha vazia ou sem linhas de dados.');
+
+  const mapaChaves = Object.create(null);
+  Object.keys(linhas[0]).forEach(k => { mapaChaves[k.trim().toUpperCase()] = k; });
+
+  const obrigatorias = ['SETOR', 'DATA', 'DESCRIÇÃO REFUGO', 'QUANTIDADE', 'TURNO'];
+  const faltando = obrigatorias.filter(c => !(c in mapaChaves));
+  if (faltando.length > 0) {
+    throw new Error('Colunas ausentes na planilha de refugo: ' + faltando.join(', '));
+  }
+  const temOP = 'OP' in mapaChaves;
+  const temCodProduto = 'CODIGO DO PRODUTO' in mapaChaves;
+  const temCodRefugo = 'CODIGO DO REFUGO' in mapaChaves;
+
+  const registros = linhas
+    .map(linha => ({
+      OP: temOP ? (linha[mapaChaves['OP']] === '' ? null : linha[mapaChaves['OP']]) : null,
+      SETOR: String(linha[mapaChaves['SETOR']] ?? '').toLowerCase().trim(),
+      DATA: normalizarDataValor(linha[mapaChaves['DATA']]),
+      'CODIGO DO PRODUTO': temCodProduto ? (parseInt(linha[mapaChaves['CODIGO DO PRODUTO']], 10) || 0) : 0,
+      'CODIGO DO REFUGO': temCodRefugo ? (parseInt(linha[mapaChaves['CODIGO DO REFUGO']], 10) || 0) : 0,
+      'DESCRIÇÃO REFUGO': String(linha[mapaChaves['DESCRIÇÃO REFUGO']] ?? '').trim(),
+      QUANTIDADE: parseInt(linha[mapaChaves['QUANTIDADE']], 10) || 0,
+      TURNO: normalizarTurno(linha[mapaChaves['TURNO']])
+    }))
+    .filter(r => r.SETOR); // descarta linhas em branco
+
+  if (!registros.length) throw new Error('Nenhum registro válido encontrado na planilha de refugo.');
+  return limparRegistrosRefugo(registros);
+}
+
+function limparRegistrosRefugo(registros) {
+  const semDuplicatas = removerDuplicatasExatas(registros);
+  const semAnomaliasDeData = corrigirDatasAnomalas(semDuplicatas.registros);
+
+  let nomesMaquinaCorrigidos = 0;
+  const registrosFinais = semAnomaliasDeData.registros.map(r => {
+    const setorCorrigido = corrigirTypoMaquina(r.SETOR);
+    if (setorCorrigido !== r.SETOR) nomesMaquinaCorrigidos++;
+    return { ...r, SETOR: setorCorrigido };
+  });
+
+  return {
+    registros: registrosFinais,
+    duplicatasRemovidas: semDuplicatas.removidas,
+    datasCorrigidas: semAnomaliasDeData.corrigidas,
+    nomesMaquinaCorrigidos
+  };
+}
+
+// ═══════════════════════ LIMPEZA ESPECÍFICA DE PARADAS ═══════════════════════
+// Baseada nas inconsistências reais encontradas na planilha controle_de_parada.xlsx:
+// nomes de máquina com casing misto, horários em texto malformado, e códigos de
+// parada com dígito faltando (deixando a descrição em branco).
+
+function normalizarHoraValor(v) {
+  if (v instanceof Date) {
+    const h = String(v.getUTCHours()).padStart(2, '0');
+    const m = String(v.getUTCMinutes()).padStart(2, '0');
+    const s = String(v.getUTCSeconds()).padStart(2, '0');
+    return `${h}:${m}:${s}`;
+  }
+  // Fração do dia (formato de hora do Excel/Sheets quando a célula não é
+  // reconhecida como horário), ex: 0.5 = 12:00:00
+  if (typeof v === 'number' && isFinite(v) && v >= 0 && v < 1) {
+    const totalSegundos = Math.round(v * 86400);
+    const h = String(Math.floor(totalSegundos / 3600)).padStart(2, '0');
+    const m = String(Math.floor((totalSegundos % 3600) / 60)).padStart(2, '0');
+    const s = String(totalSegundos % 60).padStart(2, '0');
+    return `${h}:${m}:${s}`;
+  }
+  let str = String(v ?? '').trim();
+  if (!str) return null;
+  // Corrige separadores errados comuns (";" ou "." no lugar de ":")
+  str = str.replace(/[;.]/g, ':');
+  const m = str.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (!m) return null;
+  const h = parseInt(m[1], 10), min = parseInt(m[2], 10), s = m[3] ? parseInt(m[3], 10) : 0;
+  if (h > 23 || min > 59 || s > 59) return null;
+  return `${String(h).padStart(2,'0')}:${String(min).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+
+// Tenta recuperar um código de parada com um dígito faltando (ex: "201031"
+// em vez de "2010031"), testando a inserção de um '0' em cada posição até
+// encontrar um código que já é conhecido (tem descrição válida) no arquivo.
+function tentarCorrigirCodigoParada(codigoStr, mapaValido) {
+  if (mapaValido.has(codigoStr)) return codigoStr;
+  for (let i = 0; i <= codigoStr.length; i++) {
+    const tentativa = codigoStr.slice(0, i) + '0' + codigoStr.slice(i);
+    if (mapaValido.has(tentativa)) return tentativa;
+  }
+  return null;
+}
+
+function limparRegistrosParadas(registros) {
+  const semDuplicatas = removerDuplicatasExatas(registros);
+  const semAnomaliasDeData = corrigirDatasAnomalas(semDuplicatas.registros);
+  let regs = semAnomaliasDeData.registros.map(r => ({ ...r, CT: corrigirTypoMaquina(r.CT) }));
+
+  // Constrói o mapa código -> descrição a partir dos pares já válidos no arquivo
+  const mapaCodigoDescricao = new Map();
+  regs.forEach(r => {
+    if (r['CODIGO DA PARADA'] && r['DESCRICAO DA PARADA']) {
+      mapaCodigoDescricao.set(String(r['CODIGO DA PARADA']), r['DESCRICAO DA PARADA']);
+    }
+  });
+
+  let descricoesPreenchidas = 0;
+  let codigosCorrigidos = 0;
+  let horariosInvalidos = 0;
+
+  regs.forEach(r => {
+    const codigoStr = r['CODIGO DA PARADA'] ? String(r['CODIGO DA PARADA']) : '';
+
+    // Descrição ausente: tenta preencher via código (corrigindo o código se necessário)
+    if (codigoStr && !r['DESCRICAO DA PARADA']) {
+      if (mapaCodigoDescricao.has(codigoStr)) {
+        r['DESCRICAO DA PARADA'] = mapaCodigoDescricao.get(codigoStr);
+        descricoesPreenchidas++;
+      } else {
+        const corrigido = tentarCorrigirCodigoParada(codigoStr, mapaCodigoDescricao);
+        if (corrigido) {
+          r['CODIGO DA PARADA'] = Number(corrigido);
+          r['DESCRICAO DA PARADA'] = mapaCodigoDescricao.get(corrigido);
+          descricoesPreenchidas++;
+          codigosCorrigidos++;
+        }
+      }
+    }
+
+    if (r['INICIO DA PARADA'] === null || r['FINAL DA PARADA'] === null) {
+      horariosInvalidos++;
+    }
+  });
+
+  return {
+    registros: regs,
+    duplicatasRemovidas: semDuplicatas.removidas,
+    datasCorrigidas: semAnomaliasDeData.corrigidas,
+    descricoesPreenchidas,
+    codigosCorrigidos,
+    horariosInvalidos
+  };
+}
+
+function parseXLSXParadas(arrayBuffer) {
+  if (typeof XLSX === 'undefined') {
+    throw new Error('Biblioteca de leitura de XLSX não carregou (é necessária conexão com a internet na primeira vez).');
+  }
+  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
+  const nomeAba = workbook.SheetNames[0];
+  if (!nomeAba) throw new Error('A planilha não contém nenhuma aba.');
+  const planilha = workbook.Sheets[nomeAba];
+  const linhas = XLSX.utils.sheet_to_json(planilha, { raw: true, defval: '' });
+  if (!linhas.length) throw new Error('Planilha vazia ou sem linhas de dados.');
+
+  const mapaChaves = Object.create(null);
+  Object.keys(linhas[0]).forEach(k => { mapaChaves[k.trim().toUpperCase()] = k; });
+
+  const obrigatorias = ['CT', 'DATA', 'TURNO', 'CODIGO DA PARADA', 'INICIO DA PARADA', 'FINAL DA PARADA'];
+  const faltando = obrigatorias.filter(c => !(c in mapaChaves));
+  if (faltando.length > 0) {
+    throw new Error('Colunas ausentes na planilha de paradas: ' + faltando.join(', '));
+  }
+  const temOP = 'OP' in mapaChaves;
+  const temCodProduto = 'CODIGO DO PRODUTO' in mapaChaves;
+  const temDescricao = 'DESCRICAO DA PARADA' in mapaChaves;
+
+  const registros = linhas
+    .map(linha => ({
+      OP: temOP ? (linha[mapaChaves['OP']] === '' ? null : linha[mapaChaves['OP']]) : null,
+      CT: String(linha[mapaChaves['CT']] ?? '').toLowerCase().trim(),
+      DATA: normalizarDataValor(linha[mapaChaves['DATA']]),
+      'CODIGO DO PRODUTO': temCodProduto ? (parseInt(linha[mapaChaves['CODIGO DO PRODUTO']], 10) || 0) : 0,
+      TURNO: normalizarTurno(linha[mapaChaves['TURNO']]),
+      'CODIGO DA PARADA': parseInt(linha[mapaChaves['CODIGO DA PARADA']], 10) || 0,
+      'DESCRICAO DA PARADA': temDescricao ? String(linha[mapaChaves['DESCRICAO DA PARADA']] ?? '').trim() : '',
+      'INICIO DA PARADA': normalizarHoraValor(linha[mapaChaves['INICIO DA PARADA']]),
+      'FINAL DA PARADA': normalizarHoraValor(linha[mapaChaves['FINAL DA PARADA']])
+    }))
+    .filter(r => r.CT); // descarta linhas em branco
+
+  if (!registros.length) throw new Error('Nenhum registro válido encontrado na planilha de paradas.');
+  return limparRegistrosParadas(registros);
+}
+
+// Recalcula a lista de máquinas com base na união de Produção (CT) + Refugo (SETOR),
+// já que o filtro "Máquinas" é compartilhado pelos dois datasets.
+function recalcularMaquinasOrdenadas() {
+  const maquinasProducao = new Set(DADOS_BRUTOS.map(r => r.CT));
+  const maquinasRefugo = new Set(REFUGO_BRUTOS.map(r => r.SETOR));
+  const maquinasParadas = new Set(PARADAS_BRUTOS.map(r => r.CT));
+  const todasMaquinas = new Set([...maquinasProducao, ...maquinasRefugo, ...maquinasParadas]);
+
+  MAQUINAS_ORDENADAS_JS = MAQUINAS_MESTRA_JS.filter(m => todasMaquinas.has(m));
+  todasMaquinas.forEach(m => {
+    if (!MAQUINAS_ORDENADAS_JS.includes(m)) MAQUINAS_ORDENADAS_JS.push(m);
+  });
+  OPCOES.ddMaquina = MAQUINAS_ORDENADAS_JS.map(m => ({ id: m, label: m }));
+}
+
+// Aplica os dados pendentes (produção e/ou refugo) e recalcula os filtros
+// compartilhados entre os dois datasets.
+function aplicarNovosDados({ producao, refugo, paradas }) {
+  if (producao) DADOS_BRUTOS = producao;
+  if (refugo) REFUGO_BRUTOS = refugo;
+  if (paradas) PARADAS_BRUTOS = paradas;
+
+  recalcularMaquinasOrdenadas();
+
+  // Reseta a seleção de todos os filtros para "todos marcados"
+  Object.keys(OPCOES).forEach(ddId => {
+    SEL[ddId] = new Set(OPCOES[ddId].map(o => o.id));
+  });
+
+  initDropdowns();
+
+  // Sempre volta pro filtro do mês atual depois de atualizar os dados —
+  // em vez de pular pro período completo de todos os dados (que "bagunçava"
+  // a visão) — e usa aplicarFiltros() pra respeitar esse filtro de verdade
+  // (antes, os dados filtrados eram só uma cópia crua, sem filtro nenhum).
+  aplicarFiltroMesAtual();
+  aplicarFiltros();
+}
+
+function habilitarBotaoAtualizar() {
+  const btn = document.getElementById('atualizarBtn');
+  const habilitar = podeImportar && !salvandoControle && !uploadsEmLeitura
+    && !!(dadosPendentesProducao || dadosPendentesRefugo || dadosPendentesParadas);
+  for (const tipo of ['Producao', 'Refugo', 'Paradas']) {
+    document.getElementById('uploadBtn' + tipo).disabled = !podeImportar || salvandoControle || Boolean(uploadsEmLeitura);
+  }
+  btn.disabled = !habilitar;
+  btn.style.opacity = habilitar ? '1' : '.5';
+  btn.style.cursor = habilitar ? 'pointer' : 'not-allowed';
+}
+
+function handleXlsxUploadProducao(event) {
+  if (!podeImportar || salvandoControle) return;
+  const versao = versaoAcessoControle;
+  const arquivo = event.target.files[0];
+  const status = document.getElementById('uploadStatusProducao');
+  if (!arquivo) return;
+
+  const leitor = new FileReader();
+  leitor.onload = function(e) {
+    try {
+      if (versao !== versaoAcessoControle || salvandoControle) return;
+      const resultado = parseXLSXProducao(e.target.result);
+      dadosPendentesProducao = resultado.registros;
+
+      let detalhes = '';
+      if (resultado.duplicatasRemovidas > 0) detalhes += ` · ${resultado.duplicatasRemovidas} duplicata(s) removida(s)`;
+      if (resultado.datasCorrigidas > 0) detalhes += ` · ${resultado.datasCorrigidas} data(s) corrigida(s)`;
+      if (resultado.nomesMaquinaCorrigidos > 0) detalhes += ` · ${resultado.nomesMaquinaCorrigidos} nome(s) de máquina corrigido(s)`;
+
+      status.textContent = `Produção: ${dadosPendentesProducao.length} registros prontos ("${arquivo.name}")${detalhes}. Ao salvar, o arquivo substitui os registros deste tipo.`;
+      status.className = 'upload-status ok';
+      habilitarBotaoAtualizar();
+    } catch (err) {
+      dadosPendentesProducao = null;
+      habilitarBotaoAtualizar();
+      status.textContent = 'Erro: ' + err.message;
+      status.className = 'upload-status err';
+    } finally {
+      event.target.value = '';
+    }
+  };
+  leitor.onerror = function() {
+    if (versao !== versaoAcessoControle) return;
+    dadosPendentesProducao = null;
+    habilitarBotaoAtualizar();
+    status.textContent = 'Erro ao ler o arquivo.';
+    status.className = 'upload-status err';
+    event.target.value = '';
+  };
+  uploadsEmLeitura++;
+  habilitarBotaoAtualizar();
+  leitor.onloadend = () => {
+    if (versao !== versaoAcessoControle) return;
+    uploadsEmLeitura--;
+    habilitarBotaoAtualizar();
+  };
+  leitor.readAsArrayBuffer(arquivo);
+}
+
+function handleXlsxUploadRefugo(event) {
+  if (!podeImportar || salvandoControle) return;
+  const versao = versaoAcessoControle;
+  const arquivo = event.target.files[0];
+  const status = document.getElementById('uploadStatusRefugo');
+  if (!arquivo) return;
+
+  const leitor = new FileReader();
+  leitor.onload = function(e) {
+    try {
+      if (versao !== versaoAcessoControle || salvandoControle) return;
+      const resultado = parseXLSXRefugo(e.target.result);
+      dadosPendentesRefugo = resultado.registros;
+
+      let detalhes = '';
+      if (resultado.duplicatasRemovidas > 0) detalhes += ` · ${resultado.duplicatasRemovidas} duplicata(s) removida(s)`;
+      if (resultado.datasCorrigidas > 0) detalhes += ` · ${resultado.datasCorrigidas} data(s) corrigida(s)`;
+      if (resultado.nomesMaquinaCorrigidos > 0) detalhes += ` · ${resultado.nomesMaquinaCorrigidos} nome(s) de máquina corrigido(s)`;
+
+      status.textContent = `Refugo: ${dadosPendentesRefugo.length} registros prontos ("${arquivo.name}")${detalhes}. Ao salvar, o arquivo substitui os registros deste tipo.`;
+      status.className = 'upload-status ok';
+      habilitarBotaoAtualizar();
+    } catch (err) {
+      dadosPendentesRefugo = null;
+      habilitarBotaoAtualizar();
+      status.textContent = 'Erro: ' + err.message;
+      status.className = 'upload-status err';
+    } finally {
+      event.target.value = '';
+    }
+  };
+  leitor.onerror = function() {
+    if (versao !== versaoAcessoControle) return;
+    dadosPendentesRefugo = null;
+    habilitarBotaoAtualizar();
+    status.textContent = 'Erro ao ler o arquivo.';
+    status.className = 'upload-status err';
+    event.target.value = '';
+  };
+  uploadsEmLeitura++;
+  habilitarBotaoAtualizar();
+  leitor.onloadend = () => {
+    if (versao !== versaoAcessoControle) return;
+    uploadsEmLeitura--;
+    habilitarBotaoAtualizar();
+  };
+  leitor.readAsArrayBuffer(arquivo);
+}
+
+function handleXlsxUploadParadas(event) {
+  if (!podeImportar || salvandoControle) return;
+  const versao = versaoAcessoControle;
+  const arquivo = event.target.files[0];
+  const status = document.getElementById('uploadStatusParadas');
+  if (!arquivo) return;
+
+  const leitor = new FileReader();
+  leitor.onload = function(e) {
+    try {
+      if (versao !== versaoAcessoControle || salvandoControle) return;
+      const resultado = parseXLSXParadas(e.target.result);
+      dadosPendentesParadas = resultado.registros;
+
+      let detalhes = '';
+      if (resultado.duplicatasRemovidas > 0) detalhes += ` · ${resultado.duplicatasRemovidas} duplicata(s) removida(s)`;
+      if (resultado.datasCorrigidas > 0) detalhes += ` · ${resultado.datasCorrigidas} data(s) corrigida(s)`;
+      if (resultado.codigosCorrigidos > 0) detalhes += ` · ${resultado.codigosCorrigidos} código(s) de parada corrigido(s)`;
+      if (resultado.descricoesPreenchidas > 0) detalhes += ` · ${resultado.descricoesPreenchidas} descrição(ões) preenchida(s)`;
+      if (resultado.horariosInvalidos > 0) detalhes += ` · ⚠️ ${resultado.horariosInvalidos} horário(s) inválido(s)`;
+
+      status.textContent = `Paradas: ${dadosPendentesParadas.length} registros prontos ("${arquivo.name}")${detalhes}. Ao salvar, o arquivo substitui os registros deste tipo.`;
+      status.className = 'upload-status ok';
+      habilitarBotaoAtualizar();
+    } catch (err) {
+      dadosPendentesParadas = null;
+      habilitarBotaoAtualizar();
+      status.textContent = 'Erro: ' + err.message;
+      status.className = 'upload-status err';
+    } finally {
+      event.target.value = '';
+    }
+  };
+  leitor.onerror = function() {
+    if (versao !== versaoAcessoControle) return;
+    dadosPendentesParadas = null;
+    habilitarBotaoAtualizar();
+    status.textContent = 'Erro ao ler o arquivo.';
+    status.className = 'upload-status err';
+    event.target.value = '';
+  };
+  uploadsEmLeitura++;
+  habilitarBotaoAtualizar();
+  leitor.onloadend = () => {
+    if (versao !== versaoAcessoControle) return;
+    uploadsEmLeitura--;
+    habilitarBotaoAtualizar();
+  };
+  leitor.readAsArrayBuffer(arquivo);
+}
+
+async function atualizarDashboard() {
+  if (!podeImportar || salvandoControle || uploadsEmLeitura || revisaoControle === undefined) return;
+  const versao = versaoAcessoControle;
+  const lotes = {};
+  if (dadosPendentesProducao) lotes.producao = dadosPendentesProducao;
+  if (dadosPendentesRefugo) lotes.refugo = dadosPendentesRefugo;
+  if (dadosPendentesParadas) lotes.paradas = dadosPendentesParadas;
+  if (!Object.keys(lotes).length) return;
+
+  const status = document.getElementById('syncStatus');
+  salvandoControle = true;
+  habilitarBotaoAtualizar();
+  status.textContent = 'Salvando no Supabase…';
+  status.className = 'upload-status';
+
+  try {
+    const {data: revisao, error} = await clienteControle.rpc('fabrica_controle_salvar', {
+      p_lotes: lotes, p_revisao: revisaoControle
+    });
+    if (versao !== versaoAcessoControle) return;
+    if (error) throw error;
+
+    revisaoControle = revisao;
+    dadosPendentesProducao = dadosPendentesRefugo = dadosPendentesParadas = null;
+    aplicarNovosDados(lotes);
+    for (const [chave, tipo, rotulo] of [
+      ['producao', 'Producao', 'Produção'], ['refugo', 'Refugo', 'Refugo'], ['paradas', 'Paradas', 'Paradas']
+    ]) {
+      if (!lotes[chave]) continue;
+      const retorno = document.getElementById('uploadStatus' + tipo);
+      retorno.textContent = rotulo + ': ' + lotes[chave].length + ' registros salvos.';
+      retorno.className = 'upload-status ok';
+    }
+    status.textContent = 'Dados atualizados na nuvem.';
+    status.className = 'upload-status ok';
+  } catch (erro) {
+    if (versao !== versaoAcessoControle) return;
+    status.textContent = erro.code === '40001'
+      ? 'Outra pessoa atualizou o Controle. Recarregue e selecione os arquivos novamente.'
+      : 'Não foi possível salvar. Você pode tentar novamente.';
+    status.className = 'upload-status err';
+  } finally {
+    if (versao === versaoAcessoControle) {
+      salvandoControle = false;
+      habilitarBotaoAtualizar();
+    }
+  }
+}
+
+// ═══════════════════════ HELPERS ═══════════════════════
+function fmt(n) { return n.toLocaleString('pt-BR'); }
+
+function escaparHtml(valor) {
+  return String(valor ?? '').replace(/[&<>"']/g, caractere => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[caractere]);
+}
+
+// Busca a descrição de um código de produto na lista fixa (DESCRICOES_PRODUTOS).
+// Retorna null se o código não estiver cadastrado (ex: molde novo ainda não
+// incluído na planilha de materiais).
+function obterDescricaoProduto(codigo) {
+  return DESCRICOES_PRODUTOS[String(codigo).trim()] || null;
+}
+
+// Formata "código — descrição" quando a descrição existe; senão, só o código.
+function fmtCodigoDescricao(codigo) {
+  const desc = obterDescricaoProduto(codigo);
+  return desc ? `${codigo} — ${desc}` : String(codigo);
+}
+function fmtDec(n,d=1) { return n.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}); }
+
+function groupBy(arr, keyFn, valFn) {
+  const map = Object.create(null);
+  arr.forEach(r => {
+    const k = keyFn(r);
+    map[k] = (map[k]||0) + valFn(r);
+  });
+  return map;
+}
+
+function getWeekOfMonthKey(dateStr) {
+  if (!dateStr || dateStr.length < 10) return dateStr;
+  const parts = dateStr.split('-');
+  const day = parseInt(parts[2], 10);
+  const weekNum = Math.min(Math.ceil(day / 7), 4);
+  return `${parts[0]}-${parts[1]}-W${weekNum}`;
+}
+
+function fmtSemanaMesBR(weekKey) {
+  const parts = weekKey.split('-W');
+  if (parts.length === 2) {
+    const ym = parts[0].split('-');
+    return `${parts[1]}/${ym[1]}`;
+  }
+  return weekKey;
+}
+
+function getMonth(dateStr) { return dateStr.slice(0,7); }
+
+function fmtMesAnoBR(monthKey) {
+  const parts = monthKey.split('-');
+  if (parts.length === 2) {
+    return `${parts[1]}/${parts[0]}`;
+  }
+  return monthKey;
+}
+
+const DIAS_SEMANA = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
+function getDiaSemana(dateStr) {
+  return DIAS_SEMANA[new Date(dateStr + 'T00:00:00').getDay()];
+}
+
+// Extrai somente os dígitos da OP (remove prefixos como "OP-"/"op-" e
+// zeros à esquerda), mesma lógica usada em analise_refugo.py, para
+// relacionar produção e refugo pela mesma Ordem de Produção.
+function normalizarOP(valor) {
+  if (valor === null || valor === undefined || valor === '') return null;
+  const digitos = String(valor).replace(/\D/g, '');
+  if (!digitos) return null;
+  return parseInt(digitos, 10);
+}
+
+function fmtDataBR(dateStr) {
+  if (!dateStr || dateStr.length < 10) return dateStr;
+  const parts = dateStr.split('-');
+  if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  return dateStr;
+}
+
+function fmtDiaMesBR(dateStr) {
+  if (!dateStr || dateStr.length < 10) return dateStr;
+  const parts = dateStr.split('-');
+  if (parts.length === 3) return `${parts[2]}/${parts[1]}`;
+  return dateStr;
+}
+
+// ═══════════════════════ TOOLTIP FLUTUANTE & PRODUTOS ═══════════════════════
+const tip = document.getElementById('tooltip');
+const chartDataStore = {};
+
+function getProdutosPorGrupo(records, keyFn) {
+  const map = Object.create(null);
+  records.forEach(r => {
+    const k = keyFn(r);
+    const cod = String(r.CODIGO || 'Sem código');
+    const qtd = Number(r['QUANTIDADE PRODUZIDA']) || 0;
+    if (!map[k]) map[k] = Object.create(null);
+    map[k][cod] = (map[k][cod] || 0) + qtd;
+  });
+  const result = Object.create(null);
+  Object.keys(map).forEach(k => {
+    result[k] = Object.entries(map[k])
+      .map(([codigo, quantidade]) => ({ codigo, quantidade }))
+      .sort((a, b) => b.quantidade - a.quantidade);
+  });
+  return result;
+}
+
+// Versão genérica: agrupa por uma chave e detalha por uma subchave
+// customizável (usada pelos indicadores de refugo: causas × itens).
+function getBreakdownPorGrupo(records, keyFn, subKeyFn, valFn) {
+  const map = Object.create(null);
+  records.forEach(r => {
+    const k = keyFn(r);
+    const sub = subKeyFn(r);
+    const val = Number(valFn(r)) || 0;
+    if (!map[k]) map[k] = Object.create(null);
+    map[k][sub] = (map[k][sub] || 0) + val;
+  });
+  const result = Object.create(null);
+  Object.keys(map).forEach(k => {
+    result[k] = Object.entries(map[k])
+      .map(([codigo, quantidade]) => ({ codigo, quantidade }))
+      .sort((a, b) => b.quantidade - a.quantidade);
+  });
+  return result;
+}
+
+function showBarTip(e, containerId, idx) {
+  const item = chartDataStore[containerId] && chartDataStore[containerId][idx];
+  if (!item) return;
+
+  const title = item.fullLabel || item.label;
+  const unidade = item.unidade || 'un.';
+  const valorTotal = item.rotulo || `${fmt(item.value)} ${unidade}`;
+  let html = `<div class="tip-header">
+    <span class="tip-title">${escaparHtml(title)}</span>
+    <span class="tip-total">${escaparHtml(valorTotal)}</span>
+  </div>`;
+
+  if (item.turnos && item.turnos.length > 0) {
+    html += `<div class="tip-subtitle">Por Turno</div>`;
+    html += `<div class="tip-list">`;
+    item.turnos.forEach(t => {
+      html += `<div class="tip-item">
+        <span class="tip-item-name" style="display:flex;align-items:center;gap:6px">
+          <span class="turno-legend-swatch t${t.n}"></span>${escaparHtml(t.turno)}
+        </span>
+        <span class="tip-item-val">${fmt(t.value)} ${unidade}</span>
+      </div>`;
+    });
+    html += `</div>`;
+  }
+
+  if (item.produtos && item.produtos.length > 0) {
+    const prodsValidos = item.produtos.filter(p => p.quantidade > 0);
+    const lista = prodsValidos.length > 0 ? prodsValidos : item.produtos;
+    const subtitulo = item.subtitulo || 'Produtos Produzidos';
+    const prefixo = item.prefixo !== undefined ? item.prefixo : 'Cód. ';
+
+    html += `<div class="tip-subtitle">${escaparHtml(subtitulo)} (${lista.length})</div>`;
+    html += `<div class="tip-list">`;
+    lista.forEach(p => {
+      html += `<div class="tip-item">
+        <span class="tip-item-name">${escaparHtml(prefixo + fmtCodigoDescricao(p.codigo))}</span>
+        <span class="tip-item-val">${fmt(p.quantidade)} un.</span>
+      </div>`;
+    });
+    html += `</div>`;
+  } else {
+    html += `<div class="tip-item" style="color:var(--text-sub)">Nenhum produto registrado</div>`;
+  }
+
+  showTipHtml(e, html);
+}
+
+function showTipHtml(e, htmlContent) {
+  tip.innerHTML = htmlContent;
+  tip.classList.add('show');
+  positionTip(e);
+}
+
+function moveTip(e) {
+  if (tip.classList.contains('show')) {
+    positionTip(e);
+  }
+}
+
+function positionTip(e) {
+  const gap = 14;
+  let left = e.clientX + gap;
+  let top = e.clientY + gap;
+
+  const tipRect = tip.getBoundingClientRect();
+  const winW = window.innerWidth;
+  const winH = window.innerHeight;
+
+  if (left + tipRect.width > winW - 10) {
+    left = e.clientX - tipRect.width - gap;
+  }
+  if (top + tipRect.height > winH - 10) {
+    top = e.clientY - tipRect.height - gap;
+  }
+  if (left < 10) left = 10;
+  if (top < 10) top = 10;
+
+  tip.style.left = left + 'px';
+  tip.style.top = top + 'px';
+}
+
+function hideTip() {
+  tip.classList.remove('show');
+}
+
+// ═══════════════════════ RENDER KPIs ═══════════════════════
+function renderKPIs() {
+  const d = dadosFiltrados;
+  if (!d.length) { document.getElementById('kpiGrid').innerHTML = '<div class="no-data">Sem dados com os filtros selecionados</div>'; return; }
+
+  const total = d.reduce((s,r) => s + r['QUANTIDADE PRODUZIDA'], 0);
+  const dias = [...new Set(d.map(r => r.DATA))];
+  const mediaDia = total / (dias.length || 1);
+  const maqMap = groupBy(d, r=>r.CT, r=>r['QUANTIDADE PRODUZIDA']);
+  const topMaq = Object.entries(maqMap).sort((a,b)=>b[1]-a[1])[0];
+  const turMap = groupBy(d, r=>r.TURNO, r=>r['QUANTIDADE PRODUZIDA']);
+  const topTur = Object.entries(turMap).sort((a,b)=>b[1]-a[1])[0];
+  const diaMap = groupBy(d, r=>r.DATA, r=>r['QUANTIDADE PRODUZIDA']);
+  const topDia = Object.entries(diaMap).sort((a,b)=>b[1]-a[1])[0];
+
+  document.getElementById('kpiGrid').innerHTML = `
+    <div class="kpi-card">
+      <div class="kpi-label">Produção Total</div>
+      <div class="kpi-value">${fmt(total)}</div>
+      <div class="kpi-sub">${fmt(d.length)} registros</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Média Diária</div>
+      <div class="kpi-value">${fmtDec(mediaDia,0)}</div>
+      <div class="kpi-sub">${dias.length} dias ativas</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Top Máquina</div>
+      <div class="kpi-value">${escaparHtml(topMaq ? topMaq[0] : '-')}</div>
+      <div class="kpi-sub">${topMaq ? fmt(topMaq[1]) + ' un.' : '-'}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Top Turno</div>
+      <div class="kpi-value">${escaparHtml(topTur ? topTur[0] : '-')}</div>
+      <div class="kpi-sub">${topTur ? fmt(topTur[1]) + ' un.' : '-'}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Dia Recorde</div>
+      <div class="kpi-value">${escaparHtml(topDia ? fmtDiaMesBR(topDia[0]) : '-')}</div>
+      <div class="kpi-sub">${topDia ? fmt(topDia[1]) + ' un.' : '-'}</div>
+    </div>
+  `;
+}
+
+// ═══════════════════════ VERTICAL BAR CHART ═══════════════════════
+function renderVerticalBars(containerId, data) {
+  const container = document.getElementById(containerId);
+  if (!data.length) { container.innerHTML = '<div class="no-data">Sem dados com os filtros selecionados</div>'; return; }
+
+  chartDataStore[containerId] = data;
+  const maxVal = Math.max(...data.map(d=>d.value), 1);
+  const barH = 240;
+
+  let html = '<div class="bar-chart">';
+  data.forEach((item, idx) => {
+    const h = Math.max((item.value / maxVal) * barH, 2);
+    html += `<div class="bar-col">
+      <div class="bar-val">${fmt(item.value)}</div>
+      <div class="bar" style="height:${h}px"
+           onclick="abrirDetalheProducaoDia('${containerId}', ${idx})"
+           onmouseenter="showBarTip(event, '${containerId}', ${idx})"
+           onmousemove="moveTip(event)"
+           onmouseleave="hideTip()"></div>
+      <div class="bar-label" title="${escaparHtml(item.label)}">${escaparHtml(item.label)}</div>
+    </div>`;
+  });
+  html += '</div>';
+  container.innerHTML = html;
+}
+
+// ═══════════════════════ VERTICAL STACKED BAR CHART (POR TURNO) ═══════════════════════
+function renderStackedBars(containerId, data) {
+  const container = document.getElementById(containerId);
+  if (!data.length) { container.innerHTML = '<div class="no-data">Sem dados com os filtros selecionados</div>'; return; }
+
+  chartDataStore[containerId] = data;
+  const maxVal = Math.max(...data.map(d=>d.value), 1);
+  const barH = 240;
+
+  let html = '<div class="bar-chart">';
+  data.forEach((item, idx) => {
+    const totalH = Math.max((item.value / maxVal) * barH, 2);
+    let segsHtml = '';
+    item.turnos.forEach(t => {
+      const segH = item.value > 0 ? (t.value / item.value) * totalH : 0;
+      segsHtml += `<div class="bar-seg t${t.n}" style="height:${segH}px" title="${escaparHtml(t.turno)}: ${fmt(t.value)} un."></div>`;
+    });
+    html += `<div class="bar-col">
+      <div class="bar-val">${fmt(item.value)}</div>
+      <div class="bar-stack" style="height:${totalH}px"
+           onclick="abrirDetalheProducaoDia('${containerId}', ${idx})"
+           onmouseenter="showBarTip(event, '${containerId}', ${idx})"
+           onmousemove="moveTip(event)"
+           onmouseleave="hideTip()">${segsHtml}</div>
+      <div class="bar-label" title="${escaparHtml(item.label)}">${escaparHtml(item.label)}</div>
+    </div>`;
+  });
+  html += '</div>';
+  container.innerHTML = html;
+}
+
+// ═══════════════════════ HORIZONTAL BAR CHART ═══════════════════════
+function renderHorizontalBars(containerId, data, onClickFn) {
+  const container = document.getElementById(containerId);
+  if (!data.length) { container.innerHTML = '<div class="no-data">Sem dados com os filtros selecionados</div>'; return; }
+
+  chartDataStore[containerId] = data;
+  const maxVal = Math.max(...data.map(d=>d.value), 1);
+
+  let html = '';
+  data.forEach((item, idx) => {
+    const pct = Math.max((item.value / maxVal) * 100, 1);
+    html += `<div class="h-bar-row"
+                  onmouseenter="showBarTip(event, '${containerId}', ${idx})"
+                  onmousemove="moveTip(event)"
+                  onmouseleave="hideTip()">
+      <div class="h-bar-name" title="${escaparHtml(item.label)}">${escaparHtml(item.label)}</div>
+      <div class="h-bar-track">
+        <div class="h-bar-fill" style="width:${pct}%">${escaparHtml(item.rotulo || fmt(item.value))}</div>
+      </div>
+    </div>`;
+  });
+  container.innerHTML = html;
+  if (onClickFn) container.querySelectorAll('.h-bar-row').forEach((linha, i) => {
+    const abrir = () => onClickFn(data[i].label);
+    linha.style.cursor = 'pointer';
+    linha.tabIndex = 0;
+    linha.setAttribute('role', 'button');
+    linha.onclick = abrir;
+    linha.onkeydown = evento => {
+      if (evento.key !== 'Enter' && evento.key !== ' ') return;
+      evento.preventDefault();
+      abrir();
+    };
+  });
+}
+
+// ═══════════════════════ TAB SWITCH ═══════════════════════
+function setTab(btn, group) {
+  btn.parentElement.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  tabAtiva[group] = btn.dataset.tab;
+  if (group === 'periodo') renderChartPeriodo();
+}
+
+// Ordem e rótulos fixos dos turnos para empilhamento (1° embaixo, 3° em cima)
+const TURNOS_ORDEM = [{ turno: '1°', n: 1 }, { turno: '2°', n: 2 }, { turno: '3°', n: 3 }];
+
+// ═══════════════════════ RENDER: PERIODO ═══════════════════════
+function renderChartPeriodo() {
+  const legenda = document.getElementById('legendaPeriodo');
+  let keyFn, fmtFn;
+  if (tabAtiva.periodo === 'diaria') {
+    keyFn = r => r.DATA;
+    fmtFn = fmtDiaMesBR;
+  } else if (tabAtiva.periodo === 'semanal') {
+    keyFn = r => getWeekOfMonthKey(r.DATA);
+    fmtFn = fmtSemanaMesBR;
+  } else {
+    keyFn = r => getMonth(r.DATA);
+    fmtFn = fmtMesAnoBR;
+  }
+  const produtosMap = getProdutosPorGrupo(dadosFiltrados, keyFn);
+
+  if (tabAtiva.periodo === 'diaria') {
+    // Empilha os 3 turnos em uma única barra por dia
+    const map = groupBy(dadosFiltrados, r => keyFn(r), r => r['QUANTIDADE PRODUZIDA']);
+    const turnoMap = Object.create(null);
+    dadosFiltrados.forEach(r => {
+      const k = keyFn(r);
+      if (!turnoMap[k]) turnoMap[k] = Object.create(null);
+      turnoMap[k][r.TURNO] = (turnoMap[k][r.TURNO] || 0) + r['QUANTIDADE PRODUZIDA'];
+    });
+    const sorted = Object.entries(map).sort((a,b) => a[0].localeCompare(b[0]));
+    // Corta para os últimos 15 dias apenas quando o filtro de data está no período completo (padrão).
+    // Se o usuário restringiu manualmente o intervalo De/Até, mostra todos os dias desse intervalo.
+    const datasProducao = DADOS_BRUTOS.map(r => r.DATA).filter(ehDataISOValida).sort();
+    const extremoMin = datasProducao[0];
+    const extremoMax = datasProducao[datasProducao.length - 1];
+    const filtroIni = document.getElementById('filtroInicio').value;
+    const filtroFim = document.getElementById('filtroFim').value;
+    const filtroNoPeriodoCompleto = filtroIni === extremoMin && filtroFim === extremoMax;
+    const sortedLimitado = filtroNoPeriodoCompleto ? sorted.slice(-15) : sorted;
+    const data = sortedLimitado.map(([k,v]) => ({
+      label: fmtFn(k),
+      fullLabel: 'Data: ' + fmtDataBR(k),
+      value: v,
+      turnos: TURNOS_ORDEM.map(t => ({ turno: t.turno, n: t.n, value: (turnoMap[k] && turnoMap[k][t.turno]) || 0 })),
+      produtos: produtosMap[k] || []
+    }));
+    legenda.innerHTML = TURNOS_ORDEM.map(t => `
+      <span class="turno-legend-item">
+        <span class="turno-legend-swatch t${t.n}"></span>${escaparHtml(t.turno)} Turno
+      </span>`).join('');
+    renderStackedBars('chartPeriodo', data);
+  } else {
+    const map = groupBy(dadosFiltrados, r => keyFn(r), r => r['QUANTIDADE PRODUZIDA']);
+    const sorted = Object.entries(map).sort((a,b) => a[0].localeCompare(b[0]));
+    const data = sorted.map(([k,v]) => ({
+      label: fmtFn(k),
+      fullLabel: tabAtiva.periodo === 'semanal' ? 'Semana ' + fmtSemanaMesBR(k) : fmtMesAnoBR(k),
+      value: v,
+      produtos: produtosMap[k] || []
+    }));
+    legenda.innerHTML = '';
+    renderVerticalBars('chartPeriodo', data);
+  }
+}
+
+// ═══════════════════════ RENDER: CATEGORIES ═══════════════════════
+function renderChartMaquina() {
+  const map = groupBy(dadosFiltrados, r=>r.CT, r=>r['QUANTIDADE PRODUZIDA']);
+  const produtosMap = getProdutosPorGrupo(dadosFiltrados, r=>r.CT);
+  const sorted = Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0, 5);
+  const data = sorted.map(([k,v]) => ({
+    label: k,
+    fullLabel: 'Máquina: ' + k,
+    value: v,
+    produtos: produtosMap[k] || []
+  }));
+  renderHorizontalBars('chartMaquina', data);
+}
+
+function renderChartTurno() {
+  const map = groupBy(dadosFiltrados, r=>r.TURNO, r=>r['QUANTIDADE PRODUZIDA']);
+  const produtosMap = getProdutosPorGrupo(dadosFiltrados, r=>r.TURNO);
+  const sorted = Object.entries(map).sort((a,b)=>b[1]-a[1]);
+  const data = sorted.map(([k,v]) => ({
+    label: k,
+    fullLabel: 'Turno: ' + k,
+    value: v,
+    produtos: produtosMap[k] || []
+  }));
+  renderHorizontalBars('chartTurno', data, abrirDetalheProducaoTurno);
+}
+
+function renderChartDiaSemana() {
+  const order = ['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'];
+  const map = groupBy(dadosFiltrados, r=>getDiaSemana(r.DATA), r=>r['QUANTIDADE PRODUZIDA']);
+  const produtosMap = getProdutosPorGrupo(dadosFiltrados, r=>getDiaSemana(r.DATA));
+  const data = order.filter(d => map[d]).map(d => ({
+    label: d,
+    fullLabel: 'Dia: ' + d,
+    value: map[d],
+    produtos: produtosMap[d] || []
+  }));
+  renderHorizontalBars('chartDiaSemana', data);
+}
+
+// ═══════════════════════ RENDER: INDICADORES DE PARADAS ═══════════════════════
+// Calcula a duração da parada em minutos a partir de INICIO/FINAL DA PARADA
+// (formato "HH:MM:SS"). Quando o horário final é menor que o inicial,
+// assume que a parada cruzou a meia-noite (comum no 3° turno) e soma 24h.
+function duracaoMinutosParada(r) {
+  if (!r['INICIO DA PARADA'] || !r['FINAL DA PARADA']) return 0;
+  const [hi, mi, si] = r['INICIO DA PARADA'].split(':').map(Number);
+  const [hf, mf, sf] = r['FINAL DA PARADA'].split(':').map(Number);
+  const inicioMin = hi * 60 + mi + si / 60;
+  let finalMin = hf * 60 + mf + sf / 60;
+  if (finalMin < inicioMin) finalMin += 24 * 60;
+  return finalMin - inicioMin;
+}
+
+// ═══════════════════════ OEE (máquina por máquina) ═══════════════════════
+// Premissas combinadas com a Duda:
+//  - Cada turno tem 8h (480 min); 40min são refeição planejada (não conta
+//    contra o OEE) -> 440min de tempo planejado por turno.
+//  - Domingo só conta o 3° turno (os outros dois não são planejados).
+//  - Capacidade ideal única: 120 peças/hora, para Sopros e Injetoras Grandes.
+//  - Por enquanto, o OEE só considera Sopros e Injetoras Grandes (não inclui
+//    Injetoras Pequenas, PU, montagem, rebarbação, retrabalho).
+const TEMPO_TURNO_MIN = 480;
+const TEMPO_REFEICAO_MIN = 40;
+const TEMPO_PLANEJADO_POR_TURNO_MIN = TEMPO_TURNO_MIN - TEMPO_REFEICAO_MIN; // 440min
+const CAPACIDADE_IDEAL_PECAS_HORA = 120;
+const DESCRICAO_PARADA_PLANEJADA = 'PARADA PARA REFEIÇÃO';
+const CATEGORIAS_OEE_PERMITIDAS = ['Injetoras Grandes', 'Sopros'];
+
+// Conta quantos turnos são planejados no período/filtro atual (De/Até +
+// filtro de Turno), aplicando a regra do domingo. Esse número é o mesmo
+// para todas as máquinas do escopo (o calendário não muda por máquina).
+// Conta quantos dias existem no período filtrado (De até Até, inclusive).
+// Conta quantos dias ÚTEIS existem no período filtrado (De até Até,
+// inclusive) — a fábrica funciona de segunda a sábado, então domingo não
+// entra na conta. Isso também torna o indicador "dinâmico": se o período
+// filtrado ainda não terminou (ex: mês atual até hoje), só os dias que já
+// aconteceram de fato entram no cálculo.
+function contarDiasNoPeriodo() {
+  const filtroIni = document.getElementById('filtroInicio').value;
+  const filtroFim = document.getElementById('filtroFim').value;
+  if (!filtroIni || !filtroFim) return 0;
+
+  let diasUteis = 0;
+  let dataAtual = new Date(filtroIni + 'T00:00:00Z');
+  const dataFim = new Date(filtroFim + 'T00:00:00Z');
+  while (dataAtual <= dataFim) {
+    const ehDomingo = dataAtual.getUTCDay() === 0;
+    if (!ehDomingo) diasUteis++;
+    dataAtual = new Date(dataAtual.getTime() + 86400000);
+  }
+  return diasUteis;
+}
+
+// Calcula Disponibilidade, Performance, Qualidade e OEE de UMA máquina
+// individual. Tempo disponível = 7,33h (440min) × 3 turnos × dias úteis do
+// período — sem multiplicar por número de máquinas (cada linha é 1 máquina).
+function calcularOEEMaquina(maquina, diasNoPeriodo) {
+  const tempoDisponivel = TEMPO_PLANEJADO_POR_TURNO_MIN * 3 * diasNoPeriodo;
+
+  const tempoPerdido = paradasFiltrado
+    .filter(r => r.CT === maquina)
+    .filter(r => String(r['DESCRICAO DA PARADA'] || '').trim().toUpperCase() !== DESCRICAO_PARADA_PLANEJADA)
+    .reduce((s, r) => s + duracaoMinutosParada(r), 0);
+
+  const tempoRodando = Math.max(tempoDisponivel - tempoPerdido, 0);
+  const disponibilidade = tempoDisponivel > 0 ? (tempoRodando / tempoDisponivel) : 0;
+
+  const producaoTotal = dadosFiltrados
+    .filter(r => r.CT === maquina)
+    .reduce((s, r) => s + (Number(r['QUANTIDADE PRODUZIDA']) || 0), 0);
+
+  const refugoTotal = refugoFiltrado
+    .filter(r => r.SETOR === maquina)
+    .reduce((s, r) => s + (Number(r['QUANTIDADE']) || 0), 0);
+
+  const tempoRodandoHoras = tempoRodando / 60;
+  const performance = tempoRodandoHoras > 0 ? (producaoTotal / (tempoRodandoHoras * CAPACIDADE_IDEAL_PECAS_HORA)) : 0;
+  const qualidade = producaoTotal > 0 ? Math.max((producaoTotal - refugoTotal) / producaoTotal, 0) : 1;
+  const oee = disponibilidade * performance * qualidade;
+
+  return { maquina, tempoDisponivel, tempoRodando, producaoTotal, refugoTotal, disponibilidade, performance, qualidade, oee };
+}
+
+function renderTabelaOEE() {
+  const container = document.getElementById('tabelaOEE');
+
+  const maquinasEscopo = MAQUINAS_ORDENADAS_JS.filter(m => {
+    const info = getInfo(m);
+    return SEL.ddMaquina.has(m) && SEL.ddTipoProduto.has(info.tipo) && SEL.ddCategoria.has(info.cat)
+      && CATEGORIAS_OEE_PERMITIDAS.includes(info.cat);
+  });
+
+  const diasNoPeriodo = contarDiasNoPeriodo();
+
+  if (maquinasEscopo.length === 0 || diasNoPeriodo === 0) {
+    container.innerHTML = '<div class="no-data">Sem dados com os filtros selecionados</div>';
+    return;
+  }
+
+  const resultados = maquinasEscopo.map(m => calcularOEEMaquina(m, diasNoPeriodo));
+
+  // Linha "Fábrica": soma os totais de todas as máquinas do escopo e
+  // recalcula as razões em cima da soma (não é média das porcentagens).
+  const tempoDisponivelTotal = resultados.reduce((s, r) => s + r.tempoDisponivel, 0);
+  const tempoRodandoTotal = resultados.reduce((s, r) => s + r.tempoRodando, 0);
+  const producaoTotalFabrica = resultados.reduce((s, r) => s + r.producaoTotal, 0);
+  const refugoTotalFabrica = resultados.reduce((s, r) => s + r.refugoTotal, 0);
+
+  const disponibilidadeFabrica = tempoDisponivelTotal > 0 ? (tempoRodandoTotal / tempoDisponivelTotal) : 0;
+  const tempoRodandoTotalHoras = tempoRodandoTotal / 60;
+  const performanceFabrica = tempoRodandoTotalHoras > 0 ? (producaoTotalFabrica / (tempoRodandoTotalHoras * CAPACIDADE_IDEAL_PECAS_HORA)) : 0;
+  const qualidadeFabrica = producaoTotalFabrica > 0 ? Math.max((producaoTotalFabrica - refugoTotalFabrica) / producaoTotalFabrica, 0) : 1;
+  const oeeFabrica = disponibilidadeFabrica * performanceFabrica * qualidadeFabrica;
+
+  let html = `<table class="rank-table">
+    <thead><tr>
+      <th>Máquina</th>
+      <th style="text-align:right">Disponibilidade</th>
+      <th style="text-align:right">Performance</th>
+      <th style="text-align:right">Qualidade</th>
+      <th style="text-align:right">OEE</th>
+    </tr></thead><tbody>`;
+
+  resultados.forEach(r => {
+    html += `<tr>
+      <td style="font-weight:600">${escaparHtml(r.maquina)}</td>
+      <td style="text-align:right">${fmtDec(r.disponibilidade * 100, 1)}%</td>
+      <td style="text-align:right">${fmtDec(r.performance * 100, 1)}%</td>
+      <td style="text-align:right">${fmtDec(r.qualidade * 100, 1)}%</td>
+      <td style="text-align:right;font-weight:700;color:var(--accent)">${fmtDec(r.oee * 100, 1)}%</td>
+    </tr>`;
+  });
+
+  html += `<tr class="oee-fabrica-row">
+    <td>FÁBRICA (Sopros + Injetoras Grandes)</td>
+    <td style="text-align:right">${fmtDec(disponibilidadeFabrica * 100, 1)}%</td>
+    <td style="text-align:right">${fmtDec(performanceFabrica * 100, 1)}%</td>
+    <td style="text-align:right">${fmtDec(qualidadeFabrica * 100, 1)}%</td>
+    <td style="text-align:right">${fmtDec(oeeFabrica * 100, 1)}%</td>
+  </tr>`;
+
+  html += '</tbody></table>';
+  container.innerHTML = html;
+}
+
+function renderChartMaquinaParada() {
+  const duracaoPorMaquina = Object.create(null);
+  paradasFiltrado.forEach(r => {
+    duracaoPorMaquina[r.CT] = (duracaoPorMaquina[r.CT] || 0) + duracaoMinutosParada(r);
+  });
+  const sorted = Object.entries(duracaoPorMaquina).sort((a, b) => b[1] - a[1]).slice(0, 20);
+  const data = sorted.map(([k, v]) => ({
+    label: k,
+    fullLabel: 'Máquina: ' + k,
+    value: Math.round((v / 60) * 10) / 10,
+    rotulo: fmtHorasMin(v)
+  }));
+  renderHorizontalBars('chartMaquinaParada', data, abrirDetalheMaquinaParada);
+}
+
+function renderChartMotivoParada() {
+  const duracaoPorMotivo = Object.create(null);
+  paradasFiltrado.forEach(r => {
+    const motivo = r['DESCRICAO DA PARADA'] || 'Não informado';
+    duracaoPorMotivo[motivo] = (duracaoPorMotivo[motivo] || 0) + duracaoMinutosParada(r);
+  });
+  const sorted = Object.entries(duracaoPorMotivo).sort((a, b) => b[1] - a[1]).slice(0, 15);
+  const data = sorted.map(([k, v]) => ({
+    label: k,
+    fullLabel: 'Motivo: ' + k,
+    value: Math.round((v / 60) * 10) / 10,
+    rotulo: fmtHorasMin(v)
+  }));
+  renderHorizontalBars('chartMotivoParada', data, abrirDetalheMotivoParada);
+}
+
+function renderChartTurnoParada() {
+  const duracaoPorTurno = Object.create(null);
+  paradasFiltrado.forEach(r => {
+    duracaoPorTurno[r.TURNO] = (duracaoPorTurno[r.TURNO] || 0) + duracaoMinutosParada(r);
+  });
+  const sorted = Object.entries(duracaoPorTurno).sort((a, b) => b[1] - a[1]);
+  const data = sorted.map(([k, v]) => ({
+    label: k,
+    fullLabel: 'Turno: ' + k,
+    value: Math.round((v / 60) * 10) / 10,
+    rotulo: fmtHorasMin(v)
+  }));
+  renderHorizontalBars('chartTurnoParada', data);
+}
+
+// ═══════════════════════ MODAL: DETALHE DE PARADAS POR MÁQUINA ═══════════════════════
+function abrirModal(titulo, conteudoHtml) {
+  document.getElementById('modalTitulo').textContent = titulo;
+  document.getElementById('modalConteudo').innerHTML = conteudoHtml;
+  document.getElementById('modalOverlay').classList.add('show');
+  // Por padrão, o campo de busca fica escondido — só o modal de produção
+  // por dia (abrirDetalheProducaoDia) o ativa, logo após esta chamada.
+  const busca = document.getElementById('modalBusca');
+  busca.style.display = 'none';
+  busca.value = '';
+}
+
+function fecharModal() {
+  document.getElementById('modalOverlay').classList.remove('show');
+}
+
+// Abre um resumo dos códigos produzidos no dia (ou período) da barra clicada
+// no gráfico "Produção por Período" — reaproveita os mesmos dados já
+// calculados para o tooltip (item.produtos), sem refazer nenhum cálculo.
+// Monta e abre o modal de "produtos" (código + quantidade) com busca ativa —
+// compartilhado entre o clique no gráfico de Período (por dia) e no gráfico
+// Por Turno, já que os dois mostram o mesmo tipo de detalhamento.
+function abrirModalProdutosComBusca(titulo, valorTotal, produtos) {
+  if (!produtos || !produtos.length) {
+    abrirModal(titulo, '<div class="no-data">Nenhum produto registrado.</div>');
+    return;
+  }
+
+  const produtosOrdenados = [...produtos].sort((a, b) => b.quantidade - a.quantidade);
+
+  let html = `<div class="modal-evento" style="font-weight:700;background:transparent;padding-left:10px">
+    <span>Total do período</span>
+    <span class="val">${fmt(valorTotal)} un.</span>
+  </div>`;
+  html += '<div id="modalListaProdutos">';
+  produtosOrdenados.forEach(p => {
+    html += `<div class="modal-evento" data-codigo="${escaparHtml(String(p.codigo).toLowerCase())}">
+      <span>Código ${escaparHtml(fmtCodigoDescricao(p.codigo))}</span>
+      <span class="val">${fmt(p.quantidade)} un.</span>
+    </div>`;
+  });
+  html += '</div><div class="no-data" id="modalSemResultado" style="display:none;padding:16px">Nenhum código encontrado.</div>';
+
+  abrirModal(titulo, html);
+
+  // Ativa e reseta o campo de busca só pra esse tipo de modal
+  const busca = document.getElementById('modalBusca');
+  busca.style.display = 'inline-block';
+  busca.value = '';
+}
+
+function abrirDetalheProducaoDia(containerId, idx) {
+  const item = chartDataStore[containerId] && chartDataStore[containerId][idx];
+  if (!item) return;
+  abrirModalProdutosComBusca(item.fullLabel || item.label, item.value, item.produtos);
+}
+
+function abrirDetalheProducaoTurno(turno) {
+  const dados = chartDataStore['chartTurno'];
+  const item = dados && dados.find(d => d.label === turno);
+  if (!item) return;
+  abrirModalProdutosComBusca(item.fullLabel || item.label, item.value, item.produtos);
+}
+
+// Filtra as linhas de código já renderizadas no modal, comparando com o
+// texto digitado — não refaz nenhum cálculo, só mostra/esconde as linhas.
+function filtrarModalProdutos() {
+  const termo = document.getElementById('modalBusca').value.trim().toLowerCase();
+  const lista = document.getElementById('modalListaProdutos');
+  const semResultado = document.getElementById('modalSemResultado');
+  if (!lista) return;
+
+  let algumVisivel = false;
+  Array.from(lista.children).forEach(linha => {
+    const codigo = linha.getAttribute('data-codigo') || '';
+    const visivel = !termo || codigo.includes(termo);
+    linha.style.display = visivel ? '' : 'none';
+    if (visivel) algumVisivel = true;
+  });
+
+  if (semResultado) semResultado.style.display = algumVisivel ? 'none' : 'block';
+}
+
+function fmtHorasMin(minutos) {
+  const totalMin = Math.round(minutos);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  if (h === 0) return `${m}min`;
+  if (m === 0) return `${h}h`;
+  return `${h}h${String(m).padStart(2, '0')}min`;
+}
+
+function abrirDetalheMaquinaParada(maquina) {
+  const registros = paradasFiltrado
+    .filter(r => r.CT === maquina)
+    .sort((a, b) => (b.DATA + (b['INICIO DA PARADA'] || '')).localeCompare(a.DATA + (a['INICIO DA PARADA'] || '')));
+
+  if (!registros.length) {
+    abrirModal('Paradas: ' + maquina, '<div class="no-data">Nenhuma parada encontrada com os filtros atuais.</div>');
+    return;
+  }
+
+  const porDia = Object.create(null);
+  registros.forEach(r => {
+    if (!porDia[r.DATA]) porDia[r.DATA] = [];
+    porDia[r.DATA].push(r);
+  });
+  const dias = Object.keys(porDia).sort().reverse();
+
+  let html = '';
+  dias.forEach(dia => {
+    const eventos = porDia[dia];
+    const totalMin = eventos.reduce((s, r) => s + duracaoMinutosParada(r), 0);
+    html += `<div class="modal-dia">
+      <div class="modal-dia-header">
+        <span>${escaparHtml(fmtDataBR(dia))}</span>
+        <span class="total">${fmtHorasMin(totalMin)} parado</span>
+      </div>`;
+    eventos.forEach(ev => {
+      const motivo = ev['DESCRICAO DA PARADA'] || 'Não informado';
+      const horario = `${ev['INICIO DA PARADA'] || '?'} - ${ev['FINAL DA PARADA'] || '?'}`;
+      html += `<div class="modal-evento">
+        <span>${escaparHtml(motivo)} <span style="color:var(--text-sub)">(${escaparHtml(horario)})</span></span>
+        <span class="val">${fmtHorasMin(duracaoMinutosParada(ev))}</span>
+      </div>`;
+    });
+    html += `</div>`;
+  });
+
+  abrirModal('Paradas: ' + maquina, html);
+}
+
+function abrirDetalheMotivoParada(motivo) {
+  const registros = paradasFiltrado
+    .filter(r => (r['DESCRICAO DA PARADA'] || 'Não informado') === motivo)
+    .sort((a, b) => (b.DATA + (b['INICIO DA PARADA'] || '')).localeCompare(a.DATA + (a['INICIO DA PARADA'] || '')));
+
+  if (!registros.length) {
+    abrirModal('Motivo: ' + motivo, '<div class="no-data">Nenhuma parada encontrada com os filtros atuais.</div>');
+    return;
+  }
+
+  const porMaquina = Object.create(null);
+  registros.forEach(r => {
+    if (!porMaquina[r.CT]) porMaquina[r.CT] = [];
+    porMaquina[r.CT].push(r);
+  });
+
+  // Ordena as máquinas pelo tempo total parado por esse motivo (maior primeiro)
+  const maquinas = Object.keys(porMaquina).sort((a, b) => {
+    const totalA = porMaquina[a].reduce((s, r) => s + duracaoMinutosParada(r), 0);
+    const totalB = porMaquina[b].reduce((s, r) => s + duracaoMinutosParada(r), 0);
+    return totalB - totalA;
+  });
+
+  let html = '';
+  maquinas.forEach(maq => {
+    const eventos = porMaquina[maq];
+    const totalMin = eventos.reduce((s, r) => s + duracaoMinutosParada(r), 0);
+    html += `<div class="modal-dia">
+      <div class="modal-dia-header">
+        <span>${escaparHtml(maq)}</span>
+        <span class="total">${fmtHorasMin(totalMin)} parado</span>
+      </div>`;
+    eventos.forEach(ev => {
+      const horario = `${ev['INICIO DA PARADA'] || '?'} - ${ev['FINAL DA PARADA'] || '?'}`;
+      html += `<div class="modal-evento">
+        <span>${escaparHtml(fmtDataBR(ev.DATA))} <span style="color:var(--text-sub)">(${escaparHtml(horario)})</span></span>
+        <span class="val">${fmtHorasMin(duracaoMinutosParada(ev))}</span>
+      </div>`;
+    });
+    html += `</div>`;
+  });
+
+  abrirModal('Motivo: ' + motivo, html);
+}
+
+// ═══════════════════════ RENDER: INDICADORES DE REFUGO ═══════════════════════
+// Refugo só é considerado quando a OP dele tem produção correspondente no
+// filtro atual. Refugo lançado sem OP compatível ainda (ex: a produção
+// daquela OP não foi lançada, ou está fora do período filtrado) fica de
+// fora de toda a seção de Refugo — e passa a aparecer automaticamente
+// assim que a produção da OP correspondente for lançada.
+function obterRefugoComOpValida() {
+  const opsProducao = new Set(
+    dadosFiltrados.map(r => normalizarOP(r.OP)).filter(op => op !== null)
+  );
+  return refugoFiltrado.filter(r => {
+    const op = normalizarOP(r.OP);
+    return op !== null && opsProducao.has(op);
+  });
+}
+
+function renderKPIsRefugo() {
+  const container = document.getElementById('kpiRefugoGrid');
+  const refugoValido = obterRefugoComOpValida();
+
+  // Refugo total por OP (já restrito a OPs com produção correspondente)
+  const refugoPorOp = Object.create(null);
+  refugoValido.forEach(r => {
+    const key = normalizarOP(r.OP);
+    refugoPorOp[key] = (refugoPorOp[key] || 0) + (Number(r['QUANTIDADE']) || 0);
+  });
+
+  // Produção total por OP, somente para as OPs que têm refugo registrado
+  const produzidoPorOp = Object.create(null);
+  dadosFiltrados.forEach(r => {
+    const key = normalizarOP(r.OP);
+    if (key === null || !(key in refugoPorOp)) return;
+    produzidoPorOp[key] = (produzidoPorOp[key] || 0) + (Number(r['QUANTIDADE PRODUZIDA']) || 0);
+  });
+
+  // Taxa de refugo geral: somente sobre OPs com refugo E produção correspondente
+  let totalRefugoRelacionado = 0;
+  let totalProduzidoRelacionado = 0;
+  let opsRelacionadas = 0;
+  Object.keys(refugoPorOp).forEach(key => {
+    if (key in produzidoPorOp) {
+      totalRefugoRelacionado += refugoPorOp[key];
+      totalProduzidoRelacionado += produzidoPorOp[key];
+      opsRelacionadas++;
+    }
+  });
+  const totalGeralRelacionado = totalProduzidoRelacionado + totalRefugoRelacionado;
+  const taxa = totalGeralRelacionado > 0 ? (totalRefugoRelacionado / totalGeralRelacionado) * 100 : 0;
+
+  // Total Refugado — agora também restrito a refugo com OP compatível
+  const totalRefugoTudo = refugoValido.reduce((s, r) => s + (Number(r['QUANTIDADE']) || 0), 0);
+
+  const causaMap = groupBy(refugoValido, r => r['DESCRIÇÃO REFUGO'], r => r['QUANTIDADE']);
+  const causaTop = Object.entries(causaMap).sort((a, b) => b[1] - a[1])[0];
+
+  container.innerHTML = `
+    <div class="kpi-card kpi-highlight">
+      <div class="kpi-label">Taxa de Refugo Geral</div>
+      <div class="kpi-value">${fmtDec(taxa, 2)}%</div>
+      <div class="kpi-sub">${fmt(totalRefugoRelacionado)} de ${fmt(totalGeralRelacionado)} un. em ${opsRelacionadas} OP(s) relacionada(s)</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Total Refugado</div>
+      <div class="kpi-value">${fmt(totalRefugoTudo)}</div>
+      <div class="kpi-sub">${fmt(refugoValido.length)} registros</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Produção nas OPs com Refugo</div>
+      <div class="kpi-value">${fmt(totalProduzidoRelacionado)}</div>
+      <div class="kpi-sub">peças boas nas OPs relacionadas</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Principal Causa</div>
+      <div class="kpi-value" style="font-size:1.05rem">${escaparHtml(causaTop ? causaTop[0] : '-')}</div>
+      <div class="kpi-sub">${causaTop ? fmt(causaTop[1]) + ' un.' : '-'}</div>
+    </div>
+  `;
+}
+
+function renderChartCausasRefugo() {
+  const refugoValido = obterRefugoComOpValida();
+  const map = groupBy(refugoValido, r => r['DESCRIÇÃO REFUGO'], r => r['QUANTIDADE']);
+  const breakdown = getBreakdownPorGrupo(
+    refugoValido, r => r['DESCRIÇÃO REFUGO'], r => String(r['CODIGO DO PRODUTO']), r => r['QUANTIDADE']
+  );
+  const sorted = Object.entries(map).sort((a, b) => b[1] - a[1]);
+  const data = sorted.map(([k, v]) => ({
+    label: k,
+    fullLabel: 'Causa: ' + k,
+    value: v,
+    produtos: breakdown[k] || [],
+    subtitulo: 'Itens Afetados',
+    prefixo: 'Cód. '
+  }));
+  renderHorizontalBars('chartCausasRefugo', data);
+}
+
+function renderChartItensRefugo() {
+  const refugoValido = obterRefugoComOpValida();
+  const map = groupBy(refugoValido, r => String(r['CODIGO DO PRODUTO']), r => r['QUANTIDADE']);
+  const breakdown = getBreakdownPorGrupo(
+    refugoValido, r => String(r['CODIGO DO PRODUTO']), r => r['DESCRIÇÃO REFUGO'], r => r['QUANTIDADE']
+  );
+  const sorted = Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 15);
+  const data = sorted.map(([k, v]) => ({
+    label: fmtCodigoDescricao(k),
+    fullLabel: 'Código: ' + fmtCodigoDescricao(k),
+    value: v,
+    produtos: breakdown[k] || [],
+    subtitulo: 'Causas Registradas',
+    prefixo: ''
+  }));
+  renderHorizontalBars('chartItensRefugo', data);
+}
+
+// ═══════════════════════ RENDER ALL ═══════════════════════
+function renderAll() {
+  renderKPIs();
+  renderTabelaOEE();
+  renderChartPeriodo();
+  renderChartMaquina();
+  renderChartTurno();
+  renderChartDiaSemana();
+  renderChartMaquinaParada();
+  renderChartMotivoParada();
+  renderChartTurnoParada();
+  renderKPIsRefugo();
+  renderChartCausasRefugo();
+  renderChartItensRefugo();
+}
+
+// Abre o mês atual quando houver registros; caso contrário, o mês mais recente da base.
+function aplicarFiltroMesAtual() {
+  const hoje = new Intl.DateTimeFormat('sv-SE', {timeZone: 'America/Sao_Paulo'}).format(new Date());
+  const datas = [DADOS_BRUTOS, REFUGO_BRUTOS, PARADAS_BRUTOS]
+    .flatMap(lote => lote.map(r => r.DATA)).filter(ehDataISOValida).sort();
+  const mesAtual = hoje.slice(0, 7);
+  const temMesAtual = datas.some(data => data.startsWith(mesAtual));
+  const mes = temMesAtual ? mesAtual : (datas.at(-1)?.slice(0, 7) ?? mesAtual);
+  document.getElementById('filtroInicio').value = mes + '-01';
+  document.getElementById('filtroFim').value = temMesAtual ? hoje : (datas.at(-1) ?? hoje);
+}
+
+if (clienteControle) {
+  clienteControle.auth.onAuthStateChange((evento, sessao) => {
+    if (['INITIAL_SESSION', 'SIGNED_IN', 'SIGNED_OUT'].includes(evento)) {
+      setTimeout(() => carregarDadosDaNuvem(sessao), 0);
+    }
+  });
+} else {
+  document.getElementById('estado-controle').textContent = 'Não foi possível iniciar o login do mapa.';
+}
+</script>
+</body>
+</html>
