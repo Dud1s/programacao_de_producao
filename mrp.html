@@ -11,10 +11,28 @@ th input{min-width:96px}th label{display:block}
 th :is(input,select).active{background:#ffe3e6;border-color:#ed5263}
 #resetFilters{padding:4px 9px;font-size:12px;color:#ac1427}#resetFilters[hidden]{display:none}
 #results{font-size:13px}#filters{display:flex;align-items:center;gap:8px}
+body{padding:14px 0;gap:10px}
+#overview{background:#fff;border:1px solid #dedfe4;border-radius:11px;overflow:hidden;flex:none;font-variant-numeric:tabular-nums}
+#metrics{display:grid;align-items:stretch;grid-template-columns:repeat(5,minmax(0,1fr));background:#e8e8ed;gap:1px;overflow:auto;max-height:32dvh}
+#metrics article{display:flex;align-items:center;justify-content:space-between;gap:6px;background:white;padding:9px 13px}
+#metrics span{font-size:12px;font-weight:600;line-height:1.25;color:#494b55;overflow-wrap:anywhere}
+#metrics strong{font-size:17px;color:#ad1428;white-space:nowrap}
+#metrics small{font-size:11px;font-weight:500;color:#656673}
+#overview header{padding:6px 13px;background:#fff3f4;color:#971628;font-weight:650;font-size:13px;border-bottom:1px solid #f3dadd}
+#overview.filtered #metrics{grid-template-columns:repeat(2,minmax(0,1fr));max-height:clamp(70px,20dvh,164px)}
+#metrics article:only-child{grid-column:1/-1}
+#metrics code{font-size:12px;color:#696977}
+#overview.filtered article{padding:7px 13px}
+#overview.filtered strong{font-size:14px}
+#metrics em{grid-column:1/-1;padding:8px 14px;font-style:normal;background:white}
+body>div{min-height:160px}
+@media(max-width:1050px){#metrics article{padding:6px 9px}#metrics strong{font-size:15px}#metrics span{font-size:11px}}
+@media(max-width:820px){#metrics{grid-template-columns:repeat(3,minmax(0,1fr))}#overview.filtered #metrics{grid-template-columns:1fr}}
+@media(max-width:560px){#metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#metrics article{flex-wrap:wrap;gap:3px}#metrics strong{font-size:14px}}
 </style><nav><b><svg viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>MRP</b>
 <button id=clear><svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>Limpar tudo</button><button id=pick><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 15v6h18v-6"/></svg>Importar Excel</button><input type=file id=upload accept=".xlsx" hidden>
 <button id=save><svg viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M3 15v6h18v-6"/></svg>Exportar Excel</button></nav>
-<section><span id=hint>Arraste o plano de produção (.xlsx) para qualquer ponto da página.</span><span id=filters><span id=results role=status></span><button id=resetFilters hidden>Limpar filtros</button></span><details id=review hidden><summary id=msg role=status style="cursor:pointer"></summary><pre id=notes style="max-height:110px;overflow:auto;white-space:pre-wrap"></pre></details></section><aside>Solte o Excel para atualizar o MRP</aside><div><table><thead><tr><th><label>Categoria<select id=cat><option value="">Todas</option></select></label>
+<section><span id=hint>Arraste o plano de produção (.xlsx) para qualquer ponto da página.</span><span id=filters><span id=results role=status></span><button id=resetFilters hidden>Limpar filtros</button></span><details id=review hidden><summary id=msg role=status style="cursor:pointer"></summary><pre id=notes style="max-height:110px;overflow:auto;white-space:pre-wrap"></pre></details></section><main id="overview" aria-label="Resumo da demanda"><header id="caption" hidden></header><section id="metrics"></section></main><aside>Solte o Excel para atualizar o MRP</aside><div><table><thead><tr><th><label>Categoria<select id=cat><option value="">Todas</option></select></label>
 <th><label>Código<input id=cod type=search placeholder="Buscar"></label>
 <th><label>Descrição<input id=desc type=search placeholder="Buscar descrição"></label>
 <th><label>Unidade<select id=unit><option value="">Todas</option></select></label>
@@ -22,17 +40,75 @@ th :is(input,select).active{background:#ffe3e6;border-color:#ed5263}
 <script>function iniciar(db){const XLSX=parent.XLSX,$=id=>document.getElementById(id),fmt=n=>n.toLocaleString('pt-BR',{maximumFractionDigits:0}),norm=v=>String(v??'').normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g,'')
 let rows=[],parents=[]
 const controls=['cat','cod','desc','unit'].map($)
+// Somar as quantidades inteiras da tabela. Excluir preparados e pigmentos.
+const families = [
+  ['Caixas','UN'], ['Filmes','KG'], ['H103','KG',/^polipropilenoh103/],
+  ['PEAD','KG',/^polietilenoaltadensidade/], ['ABS','KG',/^abs/],
+  ['NYLON','KG',/^nylon/], ['EVA','KG',/^eva/], ['CP141','KG',/^polipropilenocopocp141/],
+  ['POLIURETANO POLY-MOLDING','KG',/^poliuretanopolymolding/], ['ISO','KG',/^isocianato/]
+]
+function showSummary(filtered,shown){
+  const box=$('overview'), grid=$('metrics'), title=$('caption')
+  box.classList.toggle('filtered',filtered)
+  title.hidden=!filtered
+  const fragment=document.createDocumentFragment()
+  function entry(label,qty,unit,code){
+    const card=document.createElement('article')
+    if(code){
+      const id=document.createElement('code')
+      id.textContent=code
+      card.append(id)
+    }
+    const name=document.createElement('span'), value=document.createElement('strong')
+    name.textContent=label
+    if(code)name.style.flex='1'
+    value.textContent=fmt(qty)+' '
+    const suffix=document.createElement('small')
+    suffix.textContent=unit
+    value.append(suffix)
+    card.append(name,value)
+    fragment.append(card)
+  }
+  if(!filtered){
+    for(const [name,unit,match] of families){
+      let total=0
+      for(const [cat,code,desc,u,n] of rows){
+        if(match ? code.startsWith('101') && u===unit && match.test(norm(desc)) : cat===name) total+=n
+      }
+      entry(name,total,unit)
+    }
+  }else{
+    const totals=new Map()
+    for(const [cat,code,desc,u,n] of shown){
+      const unit=cat==='Caixas'?'UN':u
+      totals.set(unit,(totals.get(unit)||0)+n)
+      entry(desc,n,u,code)
+    }
+    const label=$('cat').value||'Itens filtrados'
+    title.textContent=label+(totals.size===1?' · Total de '+fmt([...totals.values()][0])+' '+[...totals.keys()][0]:'')
+    if(shown.length>4) title.textContent+=' · '+shown.length+' itens'
+    if(!shown.length){
+      const empty=document.createElement('em')
+      empty.textContent='Nenhum item encontrado'
+      fragment.append(empty)
+    }
+  }
+  grid.replaceChildren(fragment)
+  grid.scrollTop=0
+}
 function filterRows(){
   const [cat,code,desc,unit]=controls.map(el=>el.value.trim())
-  let count=0
+  const shown=[]
   rows.forEach(([c,k,t,u,n],i)=>{
     const visible=(!cat||cat===c)&&norm(k).includes(norm(code))&&norm(t).includes(norm(desc))&&
       (!unit||unit===u)
     $('body').rows[i].hidden=!visible
-    if(visible)count++
+    if(visible)shown.push(rows[i])
   })
   controls.forEach(el=>el.classList.toggle('active',!!el.value))
-  const active=controls.some(el=>el.value)
+  const active=controls.some(el=>el.value.trim())
+  const count=shown.length
+  showSummary(active,shown)
   $('resetFilters').hidden=!active
   $('results').textContent=!active?'':count+' de '+rows.length+' itens · Excel completo'
   if(active && !count && /^\d{8}$/.test(code)){
@@ -57,7 +133,7 @@ resetFilters()
 function group(c,t,u){
 let x=norm(t)
 if(c.startsWith('109')||u==='H')return ['Serviços',t]
-if(x.startsWith('caixa'))return ['Caixas',t];if(x.startsWith('paraf'))return ['Parafusos',t];if(x.includes('solufilme'))return ['Filmes','Filme '+x.match(/(\d+)mm/)[1]+' mm']
+if(c.startsWith('102')&&x.startsWith('caixa'))return ['Caixas',t];if(x.startsWith('paraf'))return ['Parafusos',t];if(x.includes('solufilme'))return ['Filmes','Filme '+x.match(/(\d+)mm/)[1]+' mm']
 if(c.startsWith('103')&&x.startsWith('preparado'))return ['Preparados',t]
 if(c.startsWith('102'))return ['Embalagens',t]
 if(c.startsWith('103')||/^(paraf|kit|porca|arruela|bucha|rebite|pino|tampa|anel|mola|suporte|encaixe)/.test(x)||['PC','UN','CT'].includes(u))return ['Componentes',t]
