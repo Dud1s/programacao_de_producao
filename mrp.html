@@ -19,7 +19,7 @@ th :is(input,select).active{background:#ffe3e6;border-color:#ed5263}
 <th><label>Descrição<input id=desc type=search placeholder="Buscar descrição"></label>
 <th><label>Unidade<select id=unit><option value="">Todas</option></select></label>
 <th>Demanda</thead><tbody id=body></tbody></table></div>
-<script>function iniciar(db){const XLSX=parent.XLSX,$=id=>document.getElementById(id),fmt=n=>n.toLocaleString('pt-BR',{maximumFractionDigits:10}),norm=v=>String(v??'').normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g,'')
+<script>function iniciar(db){const XLSX=parent.XLSX,$=id=>document.getElementById(id),fmt=n=>n.toLocaleString('pt-BR',{maximumFractionDigits:0}),norm=v=>String(v??'').normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g,'')
 let rows=[],parents=[]
 const controls=['cat','cod','desc','unit'].map($)
 function filterRows(){
@@ -69,6 +69,11 @@ for(let i=0;i<a.length;i++){
 let h=a[i].map(norm),idx=[h.indexOf('codigo'),h.indexOf('descricao'),h.findIndex(x=>/^(qtd|qtde|quantidade)aproduzir$/.test(x))]
 if(idx.every(j=>j>=0))return a.slice(i+1).map(r=>idx.map(j=>r[j]))
 }}
+// Compensa erros de ponto flutuante apenas na soma consolidada.
+function inteiro(n){
+  const proximo = Math.round(n)
+  return proximo > 0 && Math.abs(n-proximo) <= Number.EPSILON * n * 32 ? proximo : Math.ceil(n)
+}
 function calc(data,name){
 let plan=new Map(),prod=new Map(),direct=new Map(),mat=new Map(),issues=[],trace=[],total=0,missing=0
 for(let [code,t,q] of data){
@@ -82,6 +87,7 @@ total+=+q
 if(!plan.has(c))plan.set(c,[c,t,0])
 plan.get(c)[2]+=+q
 }
+for(const entrada of plan.values()) entrada[2]=inteiro(entrada[2])
 function add(m,c,t,u,n){let k=c+'|'+u;if(!m.has(k))m.set(k,[c,t,u,0]);m.get(k)[3]+=n}
 for(let [c,t,q] of plan.values()){
 let b=Object.hasOwn(db,c)?db[c]:null
@@ -98,9 +104,9 @@ tree[l]=k;trace.push([c,b[1],q,b[0],tree[l-1],k,desc,l,v,u,n])
 }}
 
 parents=[...plan.values()].filter(([c])=>c.startsWith('104')).sort((a,b)=>a[0].localeCompare(b[0])).map(([c,t,q])=>['Produção 104',c,t,String(db[c][1]),q])
-rows=[...prod.values(),...mat.values()].map(([c,t,u,n])=>[group(c,t,u)[0],c,t,u,+n.toFixed(10)]).sort((a,b)=>a[0].localeCompare(b[0],'pt')||a[2].localeCompare(b[2],'pt'))
+rows=[...prod.values(),...mat.values()].map(([c,t,u,n])=>[group(c,t,u)[0],c,t,u,inteiro(n)]).sort((a,b)=>a[0].localeCompare(b[0],'pt')||a[2].localeCompare(b[2],'pt'))
 $('body').replaceChildren()
-for(let row of rows){let tr=$('body').insertRow();for(let x of row)tr.insertCell().textContent=typeof x==='number'?x.toLocaleString('pt-BR',{maximumFractionDigits:6}):x}
+for(let row of rows){let tr=$('body').insertRow();for(let x of row)tr.insertCell().textContent=typeof x==='number'?x.toLocaleString('pt-BR',{maximumFractionDigits:0}):x}
 resetFilters()
 $('save').disabled=!rows.length&&!parents.length
 $('msg').textContent=issues.length?issues.length+' pontos a conferir · ver detalhes':rows.length?'':'Sem demanda positiva'
