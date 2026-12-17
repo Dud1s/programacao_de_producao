@@ -84,9 +84,71 @@ const calendarioProducao = (() => {
 
       cursor = fim;
       opAnterior = op;
-      return {inicio, fim};
+      return {inicio, fim, setup, producao};
     });
   }
 
-  return {formatarOP, programar};
+  // Reutiliza os turnos do mapa. O setup pode atravessar uma pausa ou uma parada.
+  function* trechosProducao(agenda, sopro, limite) {
+    let {inicio: cursor, fim, setup} = agenda;
+    const janelas = sopro ? SOPRO : INJETORAS;
+    const ate = Math.min(fim, limite);
+    while (cursor < ate) {
+      const [inicio, fechamento] = janela(cursor, janelas);
+      if (inicio >= ate) break;
+      const termino = Math.min(fechamento, ate);
+      const preparo = Math.min(setup, termino - inicio);
+      setup -= preparo;
+      if (inicio + preparo < termino) yield [inicio + preparo, termino];
+      cursor = termino;
+    }
+  }
+
+  function entregasSopro(ordens) {
+    const dia21 = Date.UTC(2026, 11, 21) / 1000 + FIM_SEGUNDO * 60;
+    const meioDia = Date.UTC(2026, 11, 22, 12) / 1000;
+    let ultimoFim = 0;
+    const grupos = [new Map(), new Map(), new Map(), new Map()];
+
+    function somar(grupo, item, quantidade) {
+      if (quantidade <= 0) return;
+      const sku = String(item.codigo).trim();
+      const registro = grupo.get(sku) || {sku, descricao: item.descricao, quantidade: 0};
+      registro.quantidade += quantidade;
+      grupo.set(sku, registro);
+    }
+
+    for (const {item, agenda} of ordens) {
+      const qtd = Number(item.qtd);
+      if (!(qtd > 0)) continue;
+      if (!Number.isFinite(agenda.fim)) {
+        somar(grupos[3], item, qtd);
+        continue;
+      }
+      ultimoFim = Math.max(ultimoFim, agenda.fim);
+
+      // Conte só peças completas no corte. A fração em andamento continua na mesma OP.
+      function prontasAte(corte) {
+        if (agenda.fim <= corte) return qtd;
+        if (agenda.inicio >= corte) return 0;
+        let segundos = 0;
+        for (const [inicio, fim] of trechosProducao(agenda, true, corte)) segundos += fim - inicio;
+        const pecas = qtd * segundos / agenda.producao;
+        return Math.min(qtd, Math.floor(pecas + 1e-7));
+      }
+
+      const primeiro = prontasAte(dia21);
+      const segundo = prontasAte(meioDia);
+      somar(grupos[0], item, primeiro);
+      somar(grupos[1], item, segundo - primeiro);
+      somar(grupos[2], item, qtd - segundo);
+    }
+
+    const datas = [dia21, meioDia, ultimoFim, null];
+    return grupos.flatMap((grupo, i) => Array.from(grupo.values())
+      .sort((a, b) => a.sku.localeCompare(b.sku, "pt-BR"))
+      .map(registro => ({...registro, corte: datas[i]})));
+  }
+
+  return {formatarOP, programar, entregasSopro};
 })();

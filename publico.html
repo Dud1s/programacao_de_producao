@@ -110,7 +110,8 @@
       text-align: center; font: 700 11px/17px system-ui, sans-serif;
     }
   </style>
-  <script src="calendario.js?v=20261231"></script>
+  <script src="calendario.js?v=entregas1"></script>
+  <script src="entregas.js?v=1"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" defer></script>
   <link rel="stylesheet" href="responsivo.css?v=menu-atualizado">
@@ -831,10 +832,11 @@ function statusSopro(item) {
   return {"em producao": "Em produção", produzido: "Produzido", adiado: "Adiado"}[nome] || "Pendente";
 }
 
-function exportarDuasAbas(dados, incluirApontamentosInjetora) {
+function exportarPlanilha(dados, incluirApontamentosInjetora) {
   if (!window.XLSX) throw new Error("A biblioteca do Excel não carregou. Atualize a página.");
   const XLSX = window.XLSX;
   const livro = XLSX.utils.book_new();
+  const ordensSopro = [];
   const borda = Object.fromEntries(["top", "right", "bottom", "left"].map(lado => [lado, {style: "thin"}]));
   const fonte = {name: "Aptos Narrow", sz: 11};
 
@@ -859,6 +861,7 @@ function exportarDuasAbas(dados, incluirApontamentosInjetora) {
       if (!fila) continue;
       const agenda = programar(fila, sopro);
       fila.itens.forEach((item, i) => {
+        if (sopro) ordensSopro.push({item, agenda: agenda[i]});
         const status = sopro ? statusSopro(item) : statusProduto(item);
         produtos.set(linhas.length, {item, rosa: !sopro && status === "VIRTUAL"});
         linhas.push([
@@ -895,13 +898,14 @@ function exportarDuasAbas(dados, incluirApontamentosInjetora) {
     }
     XLSX.utils.book_append_sheet(livro, folha, nome);
   }
+  if (livro.SheetNames.includes("SOPRO")) adicionarEntregasSopro(livro, ordensSopro);
   return XLSX.write(livro, {bookType: "xlsx", type: "array"});
 }
 
 exportar.onclick = () => {
   invalidarExcel();
   try {
-    const arquivo = new Blob([exportarDuasAbas(dadosDasAbas, true)], {
+    const arquivo = new Blob([exportarPlanilha(dadosDasAbas, true)], {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     });
     urlExcel = URL.createObjectURL(arquivo);

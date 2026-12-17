@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mapa de Produção</title>
 
-  <script src="calendario.js?v=20261231"></script>
+  <script src="calendario.js?v=entregas1"></script>
+  <script src="entregas.js?v=1"></script>
   <script src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js"></script>
 
   <style>
@@ -1044,6 +1045,7 @@ function exportarPlanilha(dados, incluirApontamentosInjetora, simulacao = false)
   if (!window.XLSX) throw new Error("A biblioteca do Excel não carregou. Atualize a página.");
   const XLSX = window.XLSX;
   const livro = XLSX.utils.book_new();
+  const ordensSopro = [];
   const borda = Object.fromEntries(["top", "right", "bottom", "left"].map(lado => [lado, {style: "thin"}]));
   const fonte = {name: "Aptos Narrow", sz: 11};
 
@@ -1069,6 +1071,7 @@ function exportarPlanilha(dados, incluirApontamentosInjetora, simulacao = false)
       if (!fila) continue;
       const agenda = programar(fila, sopro);
       fila.itens.forEach((item, i) => {
+        if (sopro) ordensSopro.push({item, agenda: agenda[i]});
         const status = sopro ? statusSopro(item) : statusProduto(item, false);
         produtos.set(linhas.length, {item, rosa: !sopro && status === "VIRTUAL"});
         linhas.push([
@@ -1105,6 +1108,7 @@ function exportarPlanilha(dados, incluirApontamentosInjetora, simulacao = false)
     }
     XLSX.utils.book_append_sheet(livro, folha, nome);
   }
+  if (livro.SheetNames.includes("SOPRO")) adicionarEntregasSopro(livro, ordensSopro, simulacao);
   return XLSX.write(livro, {bookType: "xlsx", type: "array"});
 }
 

@@ -22,7 +22,9 @@ Aplicação web para programar a produção de cinco injetoras e quatro máquina
 ### Importação e exportação de Excel
 
 - Para importar um arquivo `.xlsx`, abra primeiro a área desejada. O sistema lê a aba correspondente da planilha e pede confirmação antes de substituir as filas daquela área.
-- A exportação gera um arquivo com as abas **INJETORA** e **SOPRO**. O Excel também pode ser baixado na página pública.
+- O Excel da programação e da consulta pública inclui **INJETORA**, **SOPRO** e **ENTREGAS**. Na simulação, **ENTREGAS** acompanha a aba **SOPRO** quando houver rascunho dessa área.
+- **ENTREGAS** soma por SKU somente as peças do Sopro previstas para cada corte. O primeiro vai até 21/12/2026 às 23h22. O segundo inclui apenas as peças adicionais até 22/12/2026 às 12h. O saldo tem como data o término do último item programado entre as quatro máquinas de Sopro.
+- O cálculo considera os segundos produtivos de cada ordem, com o calendário, o setup e o acréscimo de 15% do mapa. Peças incompletas passam para o corte seguinte. Itens sem horário calculável ficam em **Sem data**.
 - A marcação **Virtual** é exclusiva das injetoras. Na exportação, os produtos virtuais são destacados em rosa.
 
 ### Apontamentos da fábrica
@@ -56,6 +58,7 @@ O sistema divide a quantidade pelas peças por hora, acrescenta 15% ao tempo de 
 
 | Arquivo | Função |
 | --- | --- |
+| [`entregas.js`](entregas.js) | Aba de entregas do Sopro nas exportações do mapa e da simulação. |
 | [`calendario.js`](calendario.js) | Cálculo das filas, turnos e exceções para a programação, a simulação e as exportações. |
 | [`index.html`](index.html) | Login, edição das filas e sincronização com o Supabase. |
 | [`publico.html`](publico.html) | Consulta pública, exportação de Excel e apontamentos da fábrica. |
