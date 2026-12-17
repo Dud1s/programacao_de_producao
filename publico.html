@@ -110,6 +110,7 @@
       text-align: center; font: 700 11px/17px system-ui, sans-serif;
     }
   </style>
+  <script src="calendario.js?v=202612"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" defer></script>
   <link rel="stylesheet" href="responsivo.css?v=menu-atualizado">
@@ -314,7 +315,6 @@ let dadosDasAbas = {};
 const url = projeto + "/rest/v1/programacao_fabrica?select=filas,filas_sopro";
 document.querySelector("#baixar").download = "MAPA DE PRODUÇÃO.xlsx";
 const chavePublica = "sb_publishable_oR5Osoj92IAsGdWE99YqfA_eogvjRyj";
-const DIA = 86400;
 const colunas = [
   "Máquina", "Posição", "OP", "Código", "Descrição", "Qtd.",
   "Peças/h", ehSopro ? "Status de produção" : "Status", "Início", "Fim", ...(!ehSopro ? ["Produção"] : []), "Observação"
@@ -324,11 +324,7 @@ const mapa = document.querySelector("#mapa");
 const mensagem = document.querySelector("#mensagem");
 const atualizar = document.querySelector("#atualizar");
 
-function formatarOP(valor) {
-  const texto = String(valor ?? "").trim();
-  const digitos = texto.match(/^(?:OP-)?(\d{1,5}|0\d{5})$/i)?.[1];
-  return digitos ? "OP-" + digitos.padStart(6, "0") : texto;
-}
+const {formatarOP, programar} = calendarioProducao;
 
 function statusProduto(item) {
   const status = item.status || "";
@@ -345,66 +341,6 @@ function mostrarData(segundos) {
 
   const iso = data.toISOString();
   return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)} ${iso.slice(11, 16)}`;
-}
-
-function janela(instante, janelas) {
-  let base = Math.floor(instante / DIA) * DIA;
-
-  while (true) {
-    if (new Date(base * 1000).getUTCDay() !== 0) {
-      for (const [inicio, fim] of janelas) {
-        const termino = base + fim * 60;
-        if (instante < termino) {
-          return [Math.max(instante, base + inicio * 60), termino];
-        }
-      }
-    }
-    base += DIA;
-  }
-}
-
-function somarTrabalho(instante, segundos, janelas, segundosSemana) {
-  while (true) {
-    const [inicio, fim] = janela(instante, janelas);
-    const disponivel = fim - inicio;
-    if (segundos <= disponivel) return inicio + segundos;
-
-    segundos -= disponivel;
-    instante = fim;
-
-    if (fim % DIA === 22 * 3600 && segundos > segundosSemana) {
-      const semanas = Math.ceil(segundos / segundosSemana) - 1;
-      instante += semanas * 7 * DIA;
-      segundos -= semanas * segundosSemana;
-    }
-  }
-}
-
-function programar(fila, sopro = ehSopro) {
-  const janelas = sopro ? [[360, 1320]] : [[360, 600], [640, 840], [840, 1020], [1060, 1320]];
-  const segundosSemana = 6 * janelas.reduce((total, [a, b]) => total + b - a, 0) * 60;
-  let cursor = Date.parse((fila.inicio || "") + "Z") / 1000;
-  let opAnterior = "";
-
-  return fila.itens.map((item, i) => {
-    if (Number.isFinite(item.inicioManual)) {
-      cursor = i > 0 && Number.isFinite(cursor)
-        ? Math.max(cursor, item.inicioManual)
-        : item.inicioManual;
-    }
-
-    if (!Number.isFinite(cursor)) return {};
-
-    const inicio = janela(cursor, janelas)[0];
-    const op = formatarOP(item.op);
-    const setup = op && op === opAnterior ? 0 : (sopro ? 3600 : 1800);
-    const producao = item.qtd / item.taxa * 3600 * 1.15;
-    if (!Number.isFinite(producao) || producao < 0) return {};
-
-    cursor = somarTrabalho(inicio, setup + producao, janelas, segundosSemana);
-    opAnterior = op;
-    return {inicio, fim: cursor};
-  });
 }
 
 function elemento(tag, pai, texto = "") {
@@ -446,7 +382,7 @@ function renderizar(filas) {
 
     const corpo = tabela.createTBody();
     corpo.setAttribute("role", "rowgroup");
-    const agenda = programar(fila);
+    const agenda = programar(fila, ehSopro);
 
     fila.itens.forEach((item, i) => {
       const linha = corpo.insertRow();

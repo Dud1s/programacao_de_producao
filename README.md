@@ -43,10 +43,12 @@ Aplicação web para programar a produção de cinco injetoras e quatro máquina
 | --- | --- | --- |
 | Máquinas | 5 | 4 |
 | Dias de produção | Segunda a sábado | Segunda a sábado |
-| Turnos | 06:00–14:00 e 14:00–22:00 | 06:00–14:00 e 14:00–22:00 |
+| Turnos | 05:30–14:34 e 14:30–23:22 | 05:30–14:34 e 14:30–23:22 |
 | Pausas | 10:00–10:40 e 17:00–17:40 | Sem pausas |
 | Setup por OP | 30 minutos | 60 minutos |
 | Acréscimo no tempo de produção | 15% | 15% |
+
+Os quatro minutos de sobreposição dos turnos contam uma única vez por máquina. Em dezembro de 2026, as duas áreas param de 25 a 27 e trabalham apenas no primeiro turno de 28 a 30. Os dois turnos voltam em 31/12.
 
 O sistema divide a quantidade pelas peças por hora, acrescenta 15% ao tempo de produção e soma o setup. Linhas consecutivas da mesma OP compartilham o setup. Se a produção passar do horário de trabalho, o tempo restante é transferido para a próxima janela disponível. Aos domingos, as máquinas ficam fora da programação.
 
@@ -54,6 +56,7 @@ O sistema divide a quantidade pelas peças por hora, acrescenta 15% ao tempo de 
 
 | Arquivo | Função |
 | --- | --- |
+| [`calendario.js`](calendario.js) | Cálculo das filas, turnos e exceções para a programação, a simulação e as exportações. |
 | [`index.html`](index.html) | Login, edição das filas e sincronização com o Supabase. |
 | [`publico.html`](publico.html) | Consulta pública, exportação de Excel e apontamentos da fábrica. |
 | [`reuniao.html`](reuniao.html) | Publicação, leitura, edição e exclusão de notas. |

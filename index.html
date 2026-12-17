@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mapa de Produção</title>
 
+  <script src="calendario.js?v=202612"></script>
   <script src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js"></script>
 
   <style>
@@ -157,7 +158,8 @@
     <div id="conteudo-mrp"></div>
   </section>
   <div id="programacao-area">
-    <p>Produção de segunda a sábado. Turnos de 06:00 a 14:00 e de 14:00 a 22:00.</p>
+    <p>Produção de segunda a sábado. 1º turno das 05:30 às 14:34 e 2º turno das 14:30 às 23:22.</p>
+    <p>De 25 a 27/12/2026, sem produção. De 28 a 30/12/2026, apenas o 1º turno.</p>
     <p id="regras-area">Pausas de 10:00 a 10:40 e de 17:00 a 17:40. Setup de 30 minutos por OP e acréscimo de 15% no tempo de produção.</p>
 
     <form id="cadastro" class="painel">
@@ -323,11 +325,7 @@ function salvar() {
   }
 }
 
-function formatarOP(valor) {
-  const texto = String(valor ?? "").trim();
-  const numero = texto.match(/^(?:OP-)?(\d{1,5}|0\d{5})$/i)?.[1];
-  return numero ? "OP-" + numero.padStart(6, "0") : texto;
-}
+const {formatarOP, programar} = calendarioProducao;
 
 function normalizar(texto) {
   return texto.normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toUpperCase();
@@ -357,71 +355,6 @@ function lerData(texto) {
   const [, d, m, a, h, min] = partes;
   const segundos = Date.parse(`${a}-${m}-${d}T${h}:${min}:00Z`) / 1000;
   return mostrarData(segundos) === texto ? segundos : NaN;
-}
-
-function janela(instante, janelas) {
-  let base = Math.floor(instante / DIA) * DIA;
-
-  while (true) {
-    const domingo = new Date(base * 1000).getUTCDay() === 0;
-
-    if (!domingo) {
-      for (const [inicio, fim] of janelas) {
-        const fimTurno = base + fim * 60;
-        if (instante < fimTurno) {
-          return [Math.max(instante, base + inicio * 60), fimTurno];
-        }
-      }
-    }
-
-    base += DIA;
-  }
-}
-
-function somarTrabalho(instante, segundos, janelas, segundosSemana) {
-  while (true) {
-    const [inicio, fim] = janela(instante, janelas);
-    const disponivel = fim - inicio;
-    if (segundos <= disponivel) return inicio + segundos;
-
-    segundos -= disponivel;
-    instante = fim;
-
-    // Cada semana completa tem seis dias produtivos.
-    if (fim % DIA === 22 * 3600 && segundos > segundosSemana) {
-      const semanas = Math.ceil(segundos / segundosSemana) - 1;
-      instante += semanas * 7 * DIA;
-      segundos -= semanas * segundosSemana;
-    }
-  }
-}
-
-function programar(fila, sopro = ehSopro) {
-  const janelas = sopro ? [[360, 1320]] : [[360, 600], [640, 840], [840, 1020], [1060, 1320]];
-  const segundosSemana = 6 * janelas.reduce((total, [a, b]) => total + b - a, 0) * 60;
-  let cursor = Date.parse(fila.inicio + "Z") / 1000;
-  let opAnterior = "";
-
-  return fila.itens.map((item, i) => {
-    if (Number.isFinite(item.inicioManual)) {
-      cursor = i > 0 && Number.isFinite(cursor)
-        ? Math.max(cursor, item.inicioManual)
-        : item.inicioManual;
-    }
-
-    if (!Number.isFinite(cursor)) return {};
-
-    const inicio = janela(cursor, janelas)[0];
-    const op = formatarOP(item.op);
-    const setup = op && op === opAnterior ? 0 : (sopro ? 3600 : 1800);
-    const producao = item.qtd / item.taxa * 3600 * 1.15;
-    if (!Number.isFinite(producao) || producao < 0) return {};
-    const fim = somarTrabalho(inicio, setup + producao, janelas, segundosSemana);
-
-    cursor = fim;
-    opAnterior = op;
-    return {inicio, fim};
-  });
 }
 
 function confirmarComEnter(campo) {
@@ -788,7 +721,7 @@ function renderizar() {
     });
 
     function atualizar() {
-      const agenda = programar(fila);
+      const agenda = programar(fila, ehSopro);
       let visiveis = 0;
 
       valores = linhas.map(({item, status, virtual, inicio, ajuste, fim}, i) => {
