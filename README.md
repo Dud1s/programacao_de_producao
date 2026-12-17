@@ -48,7 +48,7 @@ Aplicação web para programar a produção de cinco injetoras e quatro máquina
 | Setup por OP | 30 minutos | 60 minutos |
 | Acréscimo no tempo de produção | 15% | 15% |
 
-Os quatro minutos de sobreposição dos turnos contam uma única vez por máquina. Em dezembro de 2026, as duas áreas param de 24 a 27 e trabalham apenas no primeiro turno de 28 a 30. Os dois turnos voltam em 31/12.
+Os quatro minutos de sobreposição dos turnos contam uma única vez por máquina. Em dezembro de 2026, as duas áreas param de 24 a 27 e trabalham apenas no primeiro turno de 28 a 30. As duas áreas param novamente de 31/12/2026 a 03/01/2027. Os dois turnos voltam em 04/01/2027.
 
 O sistema divide a quantidade pelas peças por hora, acrescenta 15% ao tempo de produção e soma o setup. Linhas consecutivas da mesma OP compartilham o setup. Se a produção passar do horário de trabalho, o tempo restante é transferido para a próxima janela disponível. Aos domingos, as máquinas ficam fora da programação.
 

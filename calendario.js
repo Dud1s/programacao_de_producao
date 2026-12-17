@@ -4,7 +4,8 @@ const calendarioProducao = (() => {
   const DIA = 86400;
   const PARADA = Date.UTC(2026, 11, 24) / 1000;
   const SO_PRIMEIRO = Date.UTC(2026, 11, 28) / 1000;
-  const RETORNO = Date.UTC(2026, 11, 31) / 1000;
+  const PARADA_ANO_NOVO = Date.UTC(2026, 11, 31) / 1000;
+  const RETORNO = Date.UTC(2027, 0, 4) / 1000;
 
   // Minutos desde a meia-noite. A troca entre 14:30 e 14:34 não duplica a capacidade.
   const INICIO = 5 * 60 + 30;
@@ -23,8 +24,9 @@ const calendarioProducao = (() => {
     let base = Math.floor(instante / DIA) * DIA;
     while (true) {
       if (base >= PARADA && base < SO_PRIMEIRO) base = SO_PRIMEIRO;
+      if (base >= PARADA_ANO_NOVO && base < RETORNO) base = RETORNO;
       if (new Date(base * 1000).getUTCDay() !== 0) {
-        const limite = base >= SO_PRIMEIRO && base < RETORNO ? FIM_PRIMEIRO : FIM_SEGUNDO;
+        const limite = base >= SO_PRIMEIRO && base < PARADA_ANO_NOVO ? FIM_PRIMEIRO : FIM_SEGUNDO;
         for (const [inicio, fim] of janelas) {
           if (inicio >= limite) break;
           const termino = base + Math.min(fim, limite) * 60;
