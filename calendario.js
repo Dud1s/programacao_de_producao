@@ -2,7 +2,7 @@ const calendarioProducao = (() => {
   "use strict";
 
   const DIA = 86400;
-  const PARADA = Date.UTC(2026, 11, 25) / 1000;
+  const PARADA = Date.UTC(2026, 11, 24) / 1000;
   const SO_PRIMEIRO = Date.UTC(2026, 11, 28) / 1000;
   const RETORNO = Date.UTC(2026, 11, 31) / 1000;
 
