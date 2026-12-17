@@ -1107,7 +1107,7 @@ async function lerFilasExcel() {
   return dados ?? {};
 }
 
-function exportarDuasAbas(dados, incluirApontamentosInjetora) {
+function exportarPlanilha(dados, incluirApontamentosInjetora, simulacao = false) {
   if (!window.XLSX) throw new Error("A biblioteca do Excel não carregou. Atualize a página.");
   const XLSX = window.XLSX;
   const livro = XLSX.utils.book_new();
@@ -1117,8 +1117,9 @@ function exportarDuasAbas(dados, incluirApontamentosInjetora) {
   for (const sopro of [false, true]) {
     const nome = sopro ? "SOPRO" : "INJETORA";
     const filas = (sopro ? dados.filas_sopro : dados.filas) ?? [];
+    if (simulacao && !filas.length) continue;
     const temProducao = !sopro && incluirApontamentosInjetora;
-    const linhas = [[nome]];
+    const linhas = [[simulacao ? "SIMULAÇÃO — " + nome : nome]];
     const cabecalhos = new Set([0]);
     const produtos = new Map();
     const data = segundos => Number.isFinite(segundos) ? Math.round(segundos) / 86400 + 25569 : "";
@@ -1215,7 +1216,7 @@ $("#exportar").onclick = async () => {
     const dados = ehSopro
       ? {filas: remoto.filas?.length ? remoto.filas : outroLocal, filas_sopro: ativas}
       : {filas: ativas, filas_sopro: remoto.filas_sopro?.length ? remoto.filas_sopro : outroLocal};
-    const bytes = exportarDuasAbas(dados, false);
+    const bytes = exportarPlanilha(dados, false);
     urlDownload = URL.createObjectURL(new Blob([bytes], {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     }));
@@ -1364,6 +1365,7 @@ function criarNotificacoesReuniao(cliente, link) {
     <div class="acoes" id="acoes-nuvem" hidden>
       <button type="button" class="primario" id="salvar-nuvem">${modoSimulacao ? "Publicar simulação" : "Salvar na nuvem"}</button>
       <button type="button" id="carregar-nuvem">${modoSimulacao ? "Copiar programação publicada" : "Carregar da nuvem"}</button>
+      ${modoSimulacao ? '<button type="button" id="exportar-simulacao" title="Baixar os rascunhos de Injetoras e Sopro disponíveis neste navegador">Exportar simulação em Excel</button>' : ""}
       <button type="button" id="sair-nuvem">Sair</button>
     </div>
     <p id="mensagem-nuvem" role="status"></p>
@@ -1383,6 +1385,7 @@ function criarNotificacoesReuniao(cliente, link) {
   const mensagem = painel.querySelector("#mensagem-nuvem");
   const botaoSalvar = painel.querySelector("#salvar-nuvem");
   const botaoCarregar = painel.querySelector("#carregar-nuvem");
+  const exportarSimulacao = painel.querySelector("#exportar-simulacao");
   const botaoSair = painel.querySelector("#sair-nuvem");
   const botaoEntrar = login.querySelector("button");
 
@@ -1505,6 +1508,7 @@ function criarNotificacoesReuniao(cliente, link) {
     acoes.hidden = !sessao;
     botaoSalvar.disabled = sincronizando || (!modoSimulacao && revisao === undefined);
     botaoCarregar.disabled = sincronizando;
+    if (exportarSimulacao) exportarSimulacao.disabled = sincronizando || !sessao;
     botaoSair.disabled = sincronizando;
   }
 
@@ -1875,6 +1879,36 @@ function criarNotificacoesReuniao(cliente, link) {
     } finally {
       botaoEntrar.disabled = false;
       atualizarControles();
+    }
+  };
+
+  if (exportarSimulacao) exportarSimulacao.onclick = () => {
+    if (!sessao || sincronizando) return;
+    try {
+      // A área aberta pode ter mudanças ainda não gravadas no navegador.
+      const outraArea = ehSopro ? "injetoras" : "sopro";
+      const outro = localStorage.getItem("mapa-simulacao:" + sessao.user.id + ":" + outraArea);
+      const outrasFilas = outro ? JSON.parse(outro).filas : [];
+      if (outro && (!Array.isArray(outrasFilas) || outrasFilas.length !== (ehSopro ? 5 : 4))) {
+        throw new Error("Confira o rascunho de " + outraArea + ".");
+      }
+      const dados = ehSopro
+        ? {filas: outrasFilas, filas_sopro: filas}
+        : {filas, filas_sopro: outrasFilas};
+      const bytes = exportarPlanilha(dados, false, true);
+      const link = document.createElement("a");
+      const areas = outrasFilas.length ? "Injetoras e Sopro" : nomeArea;
+      link.download = "Simulação - " + areas + ".xlsx";
+      link.href = URL.createObjectURL(new Blob([bytes], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      }));
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      mensagem.textContent = "Excel gerado com a simulação de " + areas + ".";
+    } catch (erro) {
+      mensagem.textContent = "Não foi possível exportar a simulação. " + erro.message;
     }
   };
 
