@@ -91,6 +91,33 @@
     button:disabled { cursor: wait; opacity: .6; }
     .secundario { color: #a91120; background: white; }
     .nota-marcada { color: #604800; border-color: #a48428; background: #fff4c7; }
+    .ver-inicio {
+      display: inline-grid; place-items: center; vertical-align: middle;
+      width: 30px; height: 30px; padding: 0; margin-left: 6px;
+      background: #fff6df; color: #785309; border: 1px solid #e7ca89; border-radius: 50%;
+    }
+    .ver-inicio::before {
+      content: ""; width: 13px; height: 13px; border: 1.7px solid currentColor; border-radius: 50%;
+      background: linear-gradient(currentColor 0 0) 50% 25% / 1.5px 5px no-repeat,
+                  linear-gradient(currentColor 0 0) 74% 50% / 4px 1.5px no-repeat;
+    }
+    .ver-inicio[aria-expanded="true"] { color: white; background: #815d12; }
+    #balao-inicio {
+      position: fixed; z-index: 20; width: min(260px, calc(100vw - 24px)); box-sizing: border-box;
+      padding: 14px 16px; background: white; border: 1px solid #e3d8da; border-radius: 12px;
+      box-shadow: 0 5px 24px #361a222b; font-size: 14px;
+    }
+    #balao-inicio::before {
+      content: ""; position: absolute; left: var(--ponta); width: 12px; height: 12px;
+      background: white; border: solid #e3d8da; border-width: 0 1px 1px 0;
+      bottom: -7px; transform: rotate(45deg);
+    }
+    #balao-inicio.abaixo::before { top: -7px; transform: rotate(225deg); }
+    #balao-inicio small { display: block; color: #675b60; font-size: 13px; }
+    #inicio-registrado { display: block; margin: 4px 0 10px; font-size: 18px; line-height: 1.3; }
+    #inicio-registrado.falha { color: #a91120; font-size: 14px; }
+    #editar-inicio { width: 100%; font-weight: 600; border-radius: 6px; }
+    @media (max-width: 640px) { .ver-inicio { width: 44px; height: 44px; } }
     .situacao {
       border: 1px solid #aa9da0; border-radius: 4px; padding: 6px;
       background: white; color: #241f20; font: inherit;
@@ -170,6 +197,11 @@
       <button id="fechar-nota" type="button" class="secundario">Fechar</button>
     </div>
   </dialog>
+  <div id="balao-inicio" role="dialog" aria-label="Início da produção" hidden>
+    <small>Início registrado</small>
+    <strong id="inicio-registrado" aria-live="polite"></strong>
+    <button id="editar-inicio" type="button" disabled>Editar início</button>
+  </div>
   <dialog id="horario-apontamento" aria-labelledby="titulo-horario">
     <h2 id="titulo-horario"></h2>
     <p id="produto-horario"></p>
@@ -352,6 +384,7 @@ function elemento(tag, pai, texto = "") {
 }
 
 function renderizar(filas) {
+  fecharInicio();
   mapa.replaceChildren();
 
   filas.forEach((fila, m) => {
@@ -413,6 +446,7 @@ function renderizar(filas) {
         rotulo.textContent = nomeColuna;
         celula.prepend(rotulo);
       });
+      if (situacaoProduto(item) === "em_producao" && podeEditar(item)) habilitarInicio(linha, item);
     });
   });
 }
@@ -440,6 +474,7 @@ async function carregar() {
       : filasPublicadas;
 
     if (!Array.isArray(filas)) {
+      fecharInicio();
       filasAtuais = [];
       exportar.disabled = true;
       invalidarExcel();
@@ -519,6 +554,7 @@ function invalidarExcel() {
 }
 
 async function verificarAcesso(sessao) {
+  fecharInicio();
   const atual = ++versaoSessao;
   autorizado = false;
   notificacoes.ativar(undefined);
@@ -588,13 +624,126 @@ const erroHorario = document.querySelector("#erro-horario");
 const salvarHorario = document.querySelector("#salvar-horario");
 const cancelarHorario = document.querySelector("#cancelar-horario");
 
-function pedirHorario(item, situacao) {
+const balaoInicio = document.querySelector("#balao-inicio");
+const inicioRegistrado = document.querySelector("#inicio-registrado");
+const editarInicio = document.querySelector("#editar-inicio");
+let alvoInicio;
+let esperaInicio;
+
+function fecharInicio() {
+  clearTimeout(esperaInicio);
+  alvoInicio?.botao.setAttribute("aria-expanded", "false");
+  alvoInicio = undefined;
+  balaoInicio.hidden = true;
+}
+
+function posicionarInicio(alvo) {
+  const rect = alvo.ancora.getBoundingClientRect();
+  const x = alvo.x ?? (rect.left + rect.width / 2);
+  const largura = balaoInicio.offsetWidth;
+  const altura = balaoInicio.offsetHeight;
+  const esquerda = Math.max(12, Math.min(x - largura / 2, innerWidth - largura - 12));
+  const abaixo = rect.top < altura + 16;
+  const topo = abaixo ? rect.bottom + 8 : rect.top - altura - 8;
+  balaoInicio.classList.toggle("abaixo", abaixo);
+  balaoInicio.style.left = esquerda + "px";
+  balaoInicio.style.top = Math.max(8, Math.min(topo, innerHeight - altura - 8)) + "px";
+  balaoInicio.style.setProperty("--ponta", Math.max(16, Math.min(x - esquerda - 6, largura - 30)) + "px");
+}
+
+async function abrirInicio(alvo) {
+  if (!alvo.botao.isConnected || !podeEditar(alvo.item) || dialogo.open || dialogoHorario.open) return;
+  fecharInicio();
+  alvoInicio = alvo;
+  alvo.botao.setAttribute("aria-expanded", "true");
+  inicioRegistrado.className = "";
+  inicioRegistrado.textContent = "Consultando…";
+  editarInicio.disabled = true;
+  balaoInicio.hidden = false;
+  posicionarInicio(alvo);
+  try {
+    const {data, error} = await cliente.rpc("fabrica_inicio_producao", {p_produto: alvo.item.idProducao});
+    if (alvo !== alvoInicio) return;
+    if (error) throw error;
+    alvo.inicio = data.inicioReal;
+    // A função já devolve a hora local da fábrica em São Paulo.
+    const [dia, hora] = (alvo.inicio || "").split("T");
+    inicioRegistrado.textContent = dia
+      ? dia.split("-").reverse().join("/") + " às " + hora.slice(0, 5)
+      : "Início não informado";
+    editarInicio.disabled = false;
+    if (alvo.teclado) editarInicio.focus({preventScroll: true});
+  } catch (erro) {
+    if (alvo !== alvoInicio) return;
+    inicioRegistrado.className = "falha";
+    inicioRegistrado.textContent = erro.code === "P0002" ? erro.message : "Não foi possível consultar o início. Tente novamente.";
+  }
+  posicionarInicio(alvo);
+}
+
+function sairInicio() {
+  clearTimeout(esperaInicio);
+  if (alvoInicio && !alvoInicio.fixo) esperaInicio = setTimeout(fecharInicio, 260);
+}
+
+function habilitarInicio(linha, item) {
+  const botao = elemento("button", linha.querySelector(".celula-descricao"));
+  botao.type = "button";
+  botao.className = "ver-inicio";
+  botao.setAttribute("aria-label", "Ver início de " + item.descricao);
+  botao.setAttribute("aria-controls", "balao-inicio");
+  botao.setAttribute("aria-haspopup", "dialog");
+  botao.setAttribute("aria-expanded", "false");
+
+  linha.onpointerenter = evento => {
+    if (evento.pointerType !== "mouse" || alvoInicio?.fixo) return;
+    clearTimeout(esperaInicio);
+    if (alvoInicio?.botao === botao) return;
+    esperaInicio = setTimeout(() => abrirInicio({item, botao, ancora: linha, x: evento.clientX}), 180);
+  };
+  linha.onpointerleave = sairInicio;
+  botao.onclick = evento => {
+    if (alvoInicio?.botao === botao && alvoInicio.fixo) return fecharInicio();
+    abrirInicio({item, botao, ancora: botao, fixo: true, teclado: evento.detail === 0});
+  };
+}
+
+balaoInicio.onpointerenter = () => clearTimeout(esperaInicio);
+balaoInicio.onpointerleave = sairInicio;
+document.addEventListener("pointerdown", evento => {
+  if (!balaoInicio.contains(evento.target) && evento.target !== alvoInicio?.botao) fecharInicio();
+});
+document.addEventListener("focusin", evento => {
+  if (alvoInicio?.fixo && !balaoInicio.contains(evento.target) && evento.target !== alvoInicio.botao) fecharInicio();
+});
+document.addEventListener("keydown", evento => {
+  if (evento.key === "Escape" && alvoInicio) {
+    const {botao, fixo} = alvoInicio;
+    fecharInicio();
+    if (fixo) botao.focus({preventScroll: true});
+  }
+});
+window.addEventListener("scroll", fecharInicio, true);
+window.addEventListener("resize", fecharInicio);
+editarInicio.onclick = () => {
+  if (!alvoInicio || editarInicio.disabled) return;
+  const {item, inicio} = alvoInicio;
+  fecharInicio();
+  pedirHorario(item, "em_producao", inicio);
+};
+
+function pedirHorario(item, situacao, inicioAnterior) {
+  fecharInicio();
+  const corrigindo = inicioAnterior !== undefined;
   const fim = situacao === "produzido";
   const etapa = fim ? "fim" : "início";
   const versao = versaoSessao;
   formHorario.reset();
+  campoHorario.step = inicioAnterior && inicioAnterior.slice(17, 19) !== "00" ? "1" : "60";
+  if (inicioAnterior) campoHorario.value = inicioAnterior;
+  salvarHorario.textContent = corrigindo ? "Salvar início" : "Salvar apontamento";
   erroHorario.textContent = "";
-  document.querySelector("#titulo-horario").textContent = fim ? "Finalizar produção" : "Iniciar produção";
+  document.querySelector("#titulo-horario").textContent = corrigindo ? "Editar início da produção" : fim ? "Finalizar produção" : "Iniciar produção";
   document.querySelector("#produto-horario").textContent = [formatarOP(item.op), item.descricao].filter(Boolean).join(" — ");
   document.querySelector("#rotulo-horario").textContent = "Data e hora do " + etapa;
   formHorario.onsubmit = async evento => {
@@ -602,7 +751,9 @@ function pedirHorario(item, situacao) {
     if (salvarHorario.disabled || !campoHorario.reportValidity()) return;
     erroHorario.textContent = "";
     salvarHorario.disabled = cancelarHorario.disabled = true;
-    const salvo = await atualizarItem(item, "fabrica_mudar_situacao", {p_situacao: situacao, p_horario: campoHorario.value});
+    const salvo = corrigindo
+      ? await atualizarItem(item, "fabrica_inicio_producao", {p_horario: campoHorario.value, p_anterior: inicioAnterior})
+      : await atualizarItem(item, "fabrica_mudar_situacao", {p_situacao: situacao, p_horario: campoHorario.value});
     salvarHorario.disabled = cancelarHorario.disabled = false;
     if (versao !== versaoSessao || !dialogoHorario.open) return;
     if (salvo) dialogoHorario.close();

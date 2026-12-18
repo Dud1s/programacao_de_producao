@@ -31,6 +31,8 @@ Aplicação web para programar a produção de cinco injetoras e quatro máquina
 ### Apontamentos da fábrica
 
 - A equipe autorizada pode registrar **Pendente**, **Em produção**, **Produzido** ou **Adiado**, inclusive voltar para **Pendente** para corrigir um apontamento.
+- Em **Injetoras** e **Sopro**, a operação e a administração podem passar o mouse sobre uma linha **Em produção** ou tocar no relógio ao lado da descrição para consultar o início registrado. Para corrigir, use **Editar início** e **Salvar início**. O horário é o de São Paulo. O início previsto, a situação e as observações são preservados.
+- A consulta e a correção usam a função `fabrica_inicio_producao` do Supabase. Se o apontamento mudar ou a ordem for finalizada durante a edição, atualize o mapa antes de tentar novamente.
 - Cada produto pode receber uma observação que fica indicada na tabela e pode ser aberta com um clique.
 - Na consulta, as linhas marcadas como **Produzido** ficam em verde-claro.
 
