@@ -2041,7 +2041,7 @@ function duracaoMinutosParada(r) {
 // Premissas combinadas com a Duda:
 //  - Cada turno tem 8h (480 min); 40min são refeição planejada (não conta
 //    contra o OEE) -> 440min de tempo planejado por turno.
-//  - Domingos e, desde 19/12/2026, sábados ficam fora do tempo planejado.
+//  - Domingos e, desde 19/12/2026, sábados ficam fora, exceto o turno de 20/12/2026.
 //  - Capacidade ideal única: 120 peças/hora, para Sopros e Injetoras Grandes.
 //  - Por enquanto, o OEE só considera Sopros e Injetoras Grandes (não inclui
 //    Injetoras Pequenas, PU, montagem, rebarbação, retrabalho).
@@ -2073,8 +2073,12 @@ function contarDiasNoPeriodo() {
 // Calcula Disponibilidade, Performance, Qualidade e OEE de UMA máquina
 // individual. Tempo disponível = 7,33h (440min) × 3 turnos × dias úteis do
 // período — sem multiplicar por número de máquinas (cada linha é 1 máquina).
-function calcularOEEMaquina(maquina, diasNoPeriodo) {
-  const tempoDisponivel = TEMPO_PLANEJADO_POR_TURNO_MIN * 3 * diasNoPeriodo;
+function calcularOEEMaquina(maquina, diasNoPeriodo, domingoExtra) {
+  // 20/12, 07h–15h: o Sopro é contínuo e as Injetoras têm a pausa das 10h.
+  const minutosExtras = domingoExtra
+    ? (getInfo(maquina).cat === 'Sopros' ? TEMPO_TURNO_MIN : TEMPO_PLANEJADO_POR_TURNO_MIN)
+    : 0;
+  const tempoDisponivel = TEMPO_PLANEJADO_POR_TURNO_MIN * 3 * diasNoPeriodo + minutosExtras;
 
   const tempoPerdido = paradasFiltrado
     .filter(r => r.CT === maquina)
@@ -2110,13 +2114,16 @@ function renderTabelaOEE() {
   });
 
   const diasNoPeriodo = contarDiasNoPeriodo();
+  const inicio = document.getElementById('filtroInicio').value;
+  const fim = document.getElementById('filtroFim').value;
+  const domingoExtra = inicio && inicio <= '2026-12-20' && fim >= '2026-12-20';
 
-  if (maquinasEscopo.length === 0 || diasNoPeriodo === 0) {
+  if (maquinasEscopo.length === 0 || (diasNoPeriodo === 0 && !domingoExtra)) {
     container.innerHTML = '<div class="no-data">Sem dados com os filtros selecionados</div>';
     return;
   }
 
-  const resultados = maquinasEscopo.map(m => calcularOEEMaquina(m, diasNoPeriodo));
+  const resultados = maquinasEscopo.map(m => calcularOEEMaquina(m, diasNoPeriodo, domingoExtra));
 
   // Linha "Fábrica": soma os totais de todas as máquinas do escopo e
   // recalcula as razões em cima da soma (não é média das porcentagens).

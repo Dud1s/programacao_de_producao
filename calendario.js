@@ -2,6 +2,7 @@ const calendarioProducao = (() => {
   "use strict";
 
   const DIA = 86400;
+  const DOMINGO_EXTRA = Date.UTC(2026, 11, 20) / 1000;
   const PARADA = Date.UTC(2026, 11, 24) / 1000;
   const SO_PRIMEIRO = Date.UTC(2026, 11, 28) / 1000;
   const PARADA_ANO_NOVO = Date.UTC(2026, 11, 31) / 1000;
@@ -83,13 +84,18 @@ const calendarioProducao = (() => {
       }
       if (base >= PARADA_ANO_NOVO && base < RETORNO) base = RETORNO;
       const dia = new Date(base * 1000).getUTCDay();
-      if (dia >= 1 && dia <= 5) {
-        const limite = base >= SO_PRIMEIRO && base < PARADA_ANO_NOVO ? FIM_PRIMEIRO : FIM_SEGUNDO;
+      const domingoExtra = base === DOMINGO_EXTRA && janelas !== MONTAGEM;
+      if (domingoExtra || (dia >= 1 && dia <= 5)) {
+        // Recorte do turno extra nas janelas do setor para manter as pausas.
+        const abertura = domingoExtra ? 7 * 60 : INICIO;
+        const limite = domingoExtra ? 15 * 60
+          : base >= SO_PRIMEIRO && base < PARADA_ANO_NOVO ? FIM_PRIMEIRO : FIM_SEGUNDO;
         for (const [inicio, fim] of janelas) {
           if (inicio >= limite) break;
+          if (fim <= abertura) continue;
           const termino = base + Math.min(fim, limite) * 60;
           if (instante < termino) {
-            return [Math.max(instante, base + inicio * 60), termino];
+            return [Math.max(instante, base + Math.max(abertura, inicio) * 60), termino];
           }
         }
       }
@@ -110,7 +116,7 @@ const calendarioProducao = (() => {
       if (fim % DIA === janelas[janelas.length - 1][1] * 60 && segundos > segundosSemana) {
         let semanas = Math.ceil(segundos / segundosSemana) - 1;
         if (fim < RETORNO) {
-          semanas = Math.min(semanas, Math.max(0, Math.floor((PARADA - fim) / (7 * DIA))));
+          semanas = Math.min(semanas, Math.max(0, Math.floor((DOMINGO_EXTRA - fim) / (7 * DIA))));
         }
         instante += semanas * 7 * DIA;
         segundos -= semanas * segundosSemana;
