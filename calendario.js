@@ -159,7 +159,7 @@ const calendarioProducao = (() => {
     }
   }
 
-  function entregasSopro(ordens, cortesFixos = false) {
+  function entregasPorCorte(ordens, area, cortesFixos = false) {
     const dia21 = Date.UTC(2026, 11, 21) / 1000 + FIM_SEGUNDO * 60;
     const meioDia = Date.UTC(2026, 11, 22, 12) / 1000;
     const cortes = [dia21, meioDia];
@@ -197,7 +197,7 @@ const calendarioProducao = (() => {
         if (agenda.fim <= corte) return qtd;
         if (agenda.inicio >= corte) return 0;
         let segundos = 0;
-        for (const [inicio, fim] of trechosProducao(agenda, true, corte)) segundos += fim - inicio;
+        for (const [inicio, fim] of trechosProducao(agenda, area === "sopro", corte)) segundos += fim - inicio;
         const pecas = qtd * segundos / agenda.producao;
         return Math.min(qtd, Math.floor(pecas + 1e-7));
       }
@@ -227,5 +227,5 @@ const calendarioProducao = (() => {
     return linhas.concat(listar(saldo, cortesFixos ? "Após 07/01 às 08:04:10" : ultimoFim), listar(semData, null));
   }
 
-  return {formatarOP, programar, entregasSopro, setores, produtosMontagem, identificarMontagem};
+  return {formatarOP, programar, entregasPorCorte, setores, produtosMontagem, identificarMontagem};
 })();

@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mapa de Produção</title>
 
-  <script src="calendario.js?v=seg-sex1"></script>
-  <script src="entregas.js?v=3"></script>
+  <script src="calendario.js?v=cortes-injecao1"></script>
+  <script src="entregas.js?v=cortes-injecao1"></script>
   <script src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js"></script>
 
   <style>
@@ -1181,13 +1181,13 @@ function exportarPlanilha(dados, incluirApontamentosInjetora, simulacao = false)
   if (!window.XLSX) throw new Error("A biblioteca do Excel não carregou. Atualize a página.");
   const XLSX = window.XLSX;
   const livro = XLSX.utils.book_new();
-  const ordensSopro = [];
+  const areaEntregas = simulacao ? "injetoras" : "sopro";
+  const ordensEntregas = [];
   const borda = Object.fromEntries(["top", "right", "bottom", "left"].map(lado => [lado, {style: "thin"}]));
   const fonte = {name: "Aptos Narrow", sz: 11};
 
   for (const setor of setores) {
     const {aba: nome, campo, id} = setor;
-    const sopro = id === "sopro";
     const injetora = id === "injetoras";
     const filas = dados[campo] ?? [];
     if (id === "montagem" && !filas.length) continue;
@@ -1210,7 +1210,7 @@ function exportarPlanilha(dados, incluirApontamentosInjetora, simulacao = false)
       if (!fila) continue;
       const agenda = programar(fila, id);
       fila.itens.forEach((item, i) => {
-        if (sopro) ordensSopro.push({item, agenda: agenda[i]});
+        if (id === areaEntregas) ordensEntregas.push({item, agenda: agenda[i]});
         const status = !injetora ? statusSopro(item) : statusProduto(item, false);
         produtos.set(linhas.length, {item, rosa: injetora && status === "VIRTUAL"});
         linhas.push([
@@ -1247,7 +1247,10 @@ function exportarPlanilha(dados, incluirApontamentosInjetora, simulacao = false)
     }
     XLSX.utils.book_append_sheet(livro, folha, nome);
   }
-  if (livro.SheetNames.includes("SOPRO")) adicionarEntregasSopro(livro, ordensSopro, simulacao);
+  const setorEntregas = setores.find(setor => setor.id === areaEntregas);
+  if (livro.SheetNames.includes(setorEntregas.aba)) {
+    adicionarEntregas(livro, ordensEntregas, areaEntregas, simulacao);
+  }
   return XLSX.write(livro, {bookType: "xlsx", type: "array"});
 }
 
@@ -1444,7 +1447,7 @@ function criarNotificacoesReuniao(cliente, link) {
     <div class="acoes" id="acoes-nuvem" hidden>
       <button type="button" class="primario" id="salvar-nuvem">${modoSimulacao ? "Publicar simulação" : "Salvar na nuvem"}</button>
       <button type="button" id="carregar-nuvem">${modoSimulacao ? "Copiar programação publicada" : "Carregar da nuvem"}</button>
-      ${modoSimulacao ? '<button type="button" id="exportar-simulacao" title="Baixar os rascunhos dos setores disponíveis neste navegador">Exportar simulação em Excel</button>' : ""}
+      ${modoSimulacao ? '<button type="button" id="exportar-simulacao" title="Baixar os rascunhos disponíveis com as entregas das Injetoras">Exportar simulação em Excel</button>' : ""}
       <button type="button" id="sair-nuvem">Sair</button>
     </div>
     <p id="mensagem-nuvem" role="status"></p>

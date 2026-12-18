@@ -22,9 +22,9 @@ Aplicação web para programar a produção de cinco injetoras, quatro máquinas
 ### Importação e exportação de Excel
 
 - Para importar um arquivo `.xlsx`, abra primeiro a área desejada. O sistema lê a aba correspondente da planilha e pede confirmação antes de substituir as filas daquela área.
-- O Excel da programação e da consulta pública inclui **INJETORA**, **SOPRO**, **ENTREGAS** e **ENTREGAS 5 CORTES**. A aba **MONTAGEM** acompanha a fila desse setor quando disponível. Na simulação, as duas abas de entregas acompanham a aba **SOPRO** quando houver rascunho dessa área.
-- **ENTREGAS** soma por SKU somente as peças do Sopro previstas para cada corte. O primeiro vai até 21/12/2026 às 23h22. O segundo inclui apenas as peças adicionais até 22/12/2026 às 12h. O saldo tem como data o término do último item programado entre as quatro máquinas de Sopro.
-- **ENTREGAS 5 CORTES** usa cinco datas fixas. Em dezembro de 2026, os cortes são 21/12 às 23h22, 22/12 às 12h, 28/12 às 08h37 e 30/12 às 14h. O último corte é em 07/01/2027 às 08h04min10s. Cada linha mostra as unidades novas do SKU até aquele instante exato. O saldo posterior ao quinto corte fica separado. As duas abas são visões alternativas das mesmas ordens do Sopro.
+- O Excel da programação e da consulta pública inclui **INJETORA**, **SOPRO**, **ENTREGAS** e **ENTREGAS 5 CORTES**. A aba **MONTAGEM** acompanha a fila desse setor quando disponível. Na programação e na consulta pública, as entregas são do **Sopro**. Na simulação, as duas abas de entregas usam apenas o rascunho de **Injetoras** e só aparecem quando ele está disponível.
+- **ENTREGAS** soma por SKU as peças do setor previstas para cada corte. O primeiro vai até 21/12/2026 às 23h22. O segundo inclui apenas as peças adicionais até 22/12/2026 às 12h. O saldo tem como data o término do último item programado entre as cinco Injetoras na simulação ou as quatro máquinas de Sopro na programação e na consulta pública.
+- **ENTREGAS 5 CORTES** usa cinco datas fixas. Em dezembro de 2026, os cortes são 21/12 às 23h22, 22/12 às 12h, 28/12 às 08h37 e 30/12 às 14h. O último corte é em 07/01/2027 às 08h04min10s. Cada linha mostra as unidades novas do SKU até aquele instante exato. O saldo posterior ao quinto corte fica separado. As duas abas são visões alternativas das mesmas ordens do setor.
 - O cálculo considera os segundos produtivos de cada ordem, com o calendário, o setup e o acréscimo de 15% do mapa. Peças incompletas passam para o corte seguinte. Itens sem horário calculável ficam em **Sem data**.
 - A marcação **Virtual** é exclusiva das injetoras. Na exportação, os produtos virtuais são destacados em rosa.
 
@@ -83,7 +83,7 @@ O sistema divide a quantidade pelas peças por hora, acrescenta 15% ao tempo de 
 
 | Arquivo | Função |
 | --- | --- |
-| [`entregas.js`](entregas.js) | Abas de entregas do Sopro nas exportações do mapa e da simulação. |
+| [`entregas.js`](entregas.js) | Abas de entregas do Sopro no mapa e da Injeção na simulação. |
 | [`calendario.js`](calendario.js) | Cálculo das filas, turnos e exceções para a programação, a simulação e as exportações. |
 | [`index.html`](index.html) | Login, edição das filas e sincronização com o Supabase. |
 | [`publico.html`](publico.html) | Consulta pública, exportação de Excel e apontamentos da fábrica. |

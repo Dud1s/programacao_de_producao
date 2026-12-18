@@ -1,9 +1,10 @@
 "use strict";
 
-function adicionarEntregasSopro(livro, ordens, simulacao = false) {
-  const prefixo = (simulacao ? "SIMULAÇÃO  |  " : "") + "SOPRO  •  ";
-  criarAbaEntregas(livro, "ENTREGAS", prefixo + "Entregas por corte", calendarioProducao.entregasSopro(ordens));
-  criarAbaEntregas(livro, "ENTREGAS 5 CORTES", prefixo + "Cinco cortes de entrega", calendarioProducao.entregasSopro(ordens, true), "dd/mm/yyyy hh:mm:ss");
+function adicionarEntregas(livro, ordens, area, simulacao = false) {
+  const setor = area === "injetoras" ? "INJEÇÃO" : "SOPRO";
+  const prefixo = (simulacao ? "SIMULAÇÃO  |  " : "") + setor + "  •  ";
+  criarAbaEntregas(livro, "ENTREGAS", prefixo + "Entregas por corte", calendarioProducao.entregasPorCorte(ordens, area));
+  criarAbaEntregas(livro, "ENTREGAS 5 CORTES", prefixo + "Cinco cortes de entrega", calendarioProducao.entregasPorCorte(ordens, area, true), "dd/mm/yyyy hh:mm:ss");
 }
 
 function criarAbaEntregas(livro, nome, titulo, entregas, formatoData = "dd/mm/yyyy hh:mm") {
