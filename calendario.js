@@ -104,12 +104,16 @@ const calendarioProducao = (() => {
     }
   }
 
-  function entregasSopro(ordens, quatroCortes = false) {
+  function entregasSopro(ordens, cortesFixos = false) {
     const dia21 = Date.UTC(2026, 11, 21) / 1000 + FIM_SEGUNDO * 60;
     const meioDia = Date.UTC(2026, 11, 22, 12) / 1000;
     const cortes = [dia21, meioDia];
-    if (quatroCortes) {
-      cortes.push(Date.UTC(2026, 11, 28, 8, 37) / 1000, Date.UTC(2026, 11, 30, 14) / 1000);
+    if (cortesFixos) {
+      cortes.push(
+        Date.UTC(2026, 11, 28, 8, 37) / 1000,
+        Date.UTC(2026, 11, 30, 14) / 1000,
+        Date.UTC(2027, 0, 7, 8, 4, 10) / 1000
+      );
     }
     const grupos = cortes.map(() => new Map());
     const saldo = new Map();
@@ -159,13 +163,13 @@ const calendarioProducao = (() => {
     }
 
     const linhas = grupos.flatMap((grupo, i) => {
-      if (quatroCortes && !grupo.size) {
+      if (cortesFixos && !grupo.size) {
         return [{corte: cortes[i], sku: "", descricao: "Sem entregas neste corte", quantidade: 0}];
       }
       return listar(grupo, cortes[i]);
     });
-    // Na aba original, o saldo vence no fim da fila. Na nova, fica fora dos quatro cortes.
-    return linhas.concat(listar(saldo, quatroCortes ? "Após 30/12 às 14h" : ultimoFim), listar(semData, null));
+    // Na aba original, o saldo vence no fim da fila. Na nova, fica fora dos cortes fixos.
+    return linhas.concat(listar(saldo, cortesFixos ? "Após 07/01 às 08:04:10" : ultimoFim), listar(semData, null));
   }
 
   return {formatarOP, programar, entregasSopro};

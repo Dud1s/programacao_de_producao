@@ -3,10 +3,10 @@
 function adicionarEntregasSopro(livro, ordens, simulacao = false) {
   const prefixo = (simulacao ? "SIMULAÇÃO  |  " : "") + "SOPRO  •  ";
   criarAbaEntregas(livro, "ENTREGAS", prefixo + "Entregas por corte", calendarioProducao.entregasSopro(ordens));
-  criarAbaEntregas(livro, "ENTREGAS 4 CORTES", prefixo + "Quatro cortes de dezembro", calendarioProducao.entregasSopro(ordens, true));
+  criarAbaEntregas(livro, "ENTREGAS 5 CORTES", prefixo + "Cinco cortes de entrega", calendarioProducao.entregasSopro(ordens, true), "dd/mm/yyyy hh:mm:ss");
 }
 
-function criarAbaEntregas(livro, nome, titulo, entregas) {
+function criarAbaEntregas(livro, nome, titulo, entregas, formatoData = "dd/mm/yyyy hh:mm") {
   const XLSX = window.XLSX;
   const linhas = [
     [titulo],
@@ -39,7 +39,7 @@ function criarAbaEntregas(livro, nome, titulo, entregas) {
         alignment: {vertical: "center", horizontal: r === 0 || c === 2 ? "left"
           : c === 3 && !cabecalho ? "right" : "center", wrapText: c === 2}
       };
-      if (!cabecalho && c === 0 && !semData) celula.z = "dd/mm/yyyy hh:mm";
+      if (!cabecalho && c === 0 && !semData) celula.z = formatoData;
       if (!cabecalho && c === 3) celula.z = Number.isInteger(celula.v) ? "#,##0" : "General";
     }
   }
