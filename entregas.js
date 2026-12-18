@@ -1,14 +1,18 @@
 "use strict";
 
 function adicionarEntregasSopro(livro, ordens, simulacao = false) {
+  const prefixo = (simulacao ? "SIMULAÇÃO  |  " : "") + "SOPRO  •  ";
+  criarAbaEntregas(livro, "ENTREGAS", prefixo + "Entregas por corte", calendarioProducao.entregasSopro(ordens));
+  criarAbaEntregas(livro, "ENTREGAS 4 CORTES", prefixo + "Quatro cortes de dezembro", calendarioProducao.entregasSopro(ordens, true));
+}
+
+function criarAbaEntregas(livro, nome, titulo, entregas) {
   const XLSX = window.XLSX;
-  const entregas = calendarioProducao.entregasSopro(ordens);
-  const titulo = (simulacao ? "SIMULAÇÃO  |  " : "") + "SOPRO  •  Entregas por corte";
   const linhas = [
     [titulo],
     ["DATA DE ENTREGA", "SKU", "DESCRIÇÃO", "QTD. (UN)"],
     ...entregas.map(({corte, sku, descricao, quantidade}) => [
-      corte === null ? "Sem data" : Math.round(corte) / 86400 + 25569,
+      Number.isFinite(corte) ? Math.round(corte) / 86400 + 25569 : corte ?? "Sem data",
       sku, descricao, quantidade
     ])
   ];
@@ -20,7 +24,7 @@ function adicionarEntregasSopro(livro, ordens, simulacao = false) {
   let faixa = 0;
   for (let r = 0; r < linhas.length; r++) {
     const cabecalho = r < 2;
-    const semData = linhas[r][0] === "Sem data";
+    const semData = !Number.isFinite(linhas[r][0]);
     if (r > 2 && linhas[r][0] !== linhas[r - 1][0]) faixa++;
     const fundo = r === 0 ? "AB1426" : r === 1 ? "24262D"
       : semData ? "FFF1CE" : faixa % 2 ? "FDEDEF" : "F7F8FA";
@@ -39,5 +43,5 @@ function adicionarEntregasSopro(livro, ordens, simulacao = false) {
       if (!cabecalho && c === 3) celula.z = Number.isInteger(celula.v) ? "#,##0" : "General";
     }
   }
-  XLSX.utils.book_append_sheet(livro, folha, "ENTREGAS");
+  XLSX.utils.book_append_sheet(livro, folha, nome);
 }

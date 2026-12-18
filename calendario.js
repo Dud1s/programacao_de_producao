@@ -104,11 +104,17 @@ const calendarioProducao = (() => {
     }
   }
 
-  function entregasSopro(ordens) {
+  function entregasSopro(ordens, quatroCortes = false) {
     const dia21 = Date.UTC(2026, 11, 21) / 1000 + FIM_SEGUNDO * 60;
     const meioDia = Date.UTC(2026, 11, 22, 12) / 1000;
+    const cortes = [dia21, meioDia];
+    if (quatroCortes) {
+      cortes.push(Date.UTC(2026, 11, 28, 8, 37) / 1000, Date.UTC(2026, 11, 30, 14) / 1000);
+    }
+    const grupos = cortes.map(() => new Map());
+    const saldo = new Map();
+    const semData = new Map();
     let ultimoFim = 0;
-    const grupos = [new Map(), new Map(), new Map(), new Map()];
 
     function somar(grupo, item, quantidade) {
       if (quantidade <= 0) return;
@@ -122,7 +128,7 @@ const calendarioProducao = (() => {
       const qtd = Number(item.qtd);
       if (!(qtd > 0)) continue;
       if (!Number.isFinite(agenda.fim)) {
-        somar(grupos[3], item, qtd);
+        somar(semData, item, qtd);
         continue;
       }
       ultimoFim = Math.max(ultimoFim, agenda.fim);
@@ -137,17 +143,29 @@ const calendarioProducao = (() => {
         return Math.min(qtd, Math.floor(pecas + 1e-7));
       }
 
-      const primeiro = prontasAte(dia21);
-      const segundo = prontasAte(meioDia);
-      somar(grupos[0], item, primeiro);
-      somar(grupos[1], item, segundo - primeiro);
-      somar(grupos[2], item, qtd - segundo);
+      let anterior = 0;
+      for (let i = 0; i < cortes.length && anterior < qtd; i++) {
+        const prontas = prontasAte(cortes[i]);
+        somar(grupos[i], item, prontas - anterior);
+        anterior = prontas;
+      }
+      somar(saldo, item, qtd - anterior);
     }
 
-    const datas = [dia21, meioDia, ultimoFim, null];
-    return grupos.flatMap((grupo, i) => Array.from(grupo.values())
-      .sort((a, b) => a.sku.localeCompare(b.sku, "pt-BR"))
-      .map(registro => ({...registro, corte: datas[i]})));
+    function listar(grupo, corte) {
+      return Array.from(grupo.values())
+        .sort((a, b) => a.sku.localeCompare(b.sku, "pt-BR"))
+        .map(registro => ({...registro, corte}));
+    }
+
+    const linhas = grupos.flatMap((grupo, i) => {
+      if (quatroCortes && !grupo.size) {
+        return [{corte: cortes[i], sku: "", descricao: "Sem entregas neste corte", quantidade: 0}];
+      }
+      return listar(grupo, cortes[i]);
+    });
+    // Na aba original, o saldo vence no fim da fila. Na nova, fica fora dos quatro cortes.
+    return linhas.concat(listar(saldo, quatroCortes ? "Após 30/12 às 14h" : ultimoFim), listar(semData, null));
   }
 
   return {formatarOP, programar, entregasSopro};
