@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mapa de Produção</title>
 
-  <script src="calendario.js?v=domingo2012"></script>
+  <script src="calendario.js?v=revezamento1"></script>
   <script src="entregas.js?v=cortes-injecao1"></script>
   <script src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js"></script>
 
@@ -266,6 +266,8 @@ if (ehSopro) {
   $("#paradas-area").textContent = "Sem produção de 24 a 27/12/2026 e de 31/12/2026 a 03/01/2027. De 28 a 30/12/2026, Sopro 1, 2 e 4 apenas no 1º turno. Sopro 3 em três turnos contínuos, das 05h30 de 28/12 até 00h00 de 31/12.";
   $("#regras-area").textContent = "Turnos contínuos, sem pausas. Setup de 60 minutos por OP e acréscimo de 15% no tempo de produção.";
   document.querySelector("[name=status]").parentElement.hidden = true;
+} else if (modoSimulacao && !ehMontagem) {
+  $("#regras-area").textContent = "Almoço e jantar com revezamento, sem parar a produção. Setup de 30 minutos por OP e acréscimo de 15% no tempo de produção.";
 }
 
 const colunas = ["Máquina", "OP", "Código", "Descrição", "Qtd.", "Peças/h", usaApontamentos ? "Status de produção" : "Status", "Início", "Fim"];
@@ -743,7 +745,7 @@ function renderizar() {
     });
 
     function atualizar() {
-      const agenda = programar(fila, areaAtual, m + 1);
+      const agenda = programar(fila, areaAtual, m + 1, modoSimulacao);
       let visiveis = 0;
 
       valores = linhas.map(({item, status, virtual, inicio, ajuste, fim}, i) => {
@@ -807,7 +809,10 @@ function sugerirMontagem() {
 if (ehMontagem) {
   const [turno, paradas, regras] = document.querySelectorAll("#programacao-area > p");
   turno.className = "jornada-montagem";
-  turno.innerHTML = "<strong>Montagem</strong><span>Segunda a sexta · 05h30 às 14h30</span><span>Almoço · 11h30 às 12h10</span><strong>8h20 por dia</strong><span>Tempo adicional de 15% · Sem setup</span>";
+  const jornada = modoSimulacao
+    ? "<span>Almoço com revezamento</span><strong>9h por dia</strong>"
+    : "<span>Almoço · 11h30 às 12h10</span><strong>8h20 por dia</strong>";
+  turno.innerHTML = "<strong>Montagem</strong><span>Segunda a sexta · 05h30 às 14h30</span>" + jornada + "<span>Tempo adicional de 15% · Sem setup</span>";
   paradas.textContent = "Sem produção de 24 a 27/12/2026 e de 31/12/2026 a 03/01/2027.";
   regras.hidden = true;
   cadastro.elements.status.parentElement.hidden = true;
@@ -1209,7 +1214,7 @@ function exportarPlanilha(dados, incluirApontamentosInjetora, simulacao = false)
       ]);
       const fila = filas[m];
       if (!fila) continue;
-      const agenda = programar(fila, id, m + 1);
+      const agenda = programar(fila, id, m + 1, simulacao);
       fila.itens.forEach((item, i) => {
         if (id === areaEntregas) ordensEntregas.push({item, agenda: agenda[i]});
         const status = !injetora ? statusSopro(item) : statusProduto(item, false);
@@ -1703,7 +1708,8 @@ function criarNotificacoesReuniao(cliente, link) {
     const efeito = quantidade
       ? "A fila pública será substituída pelo rascunho com " + quantidade + " item(ns)."
       : "O rascunho está vazio. A fila pública desta área será esvaziada.";
-    if (!window.confirm(aviso + "Publicar a simulação de " + nomeArea + "? " + efeito)) return;
+    const intervalos = quantidade && !ehSopro ? " Os horários serão recalculados com as pausas da programação oficial." : "";
+    if (!window.confirm(aviso + "Publicar a simulação de " + nomeArea + "? " + efeito + intervalos)) return;
 
     estadoRemoto = data?.estado;
     revisao = novaRevisao;

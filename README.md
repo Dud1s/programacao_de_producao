@@ -71,9 +71,11 @@ Aplicação web para programar a produção de cinco injetoras, quatro máquinas
 | Filas | 5 | 4 | 1 |
 | Dias de produção | Segunda a sexta | Segunda a sexta | Segunda a sexta |
 | Turnos | 05:30–14:34 e 14:30–23:22 | 05:30–14:34 e 14:30–23:22 | 05:30–14:30 |
-| Pausas | 10:00–10:40 e 17:00–17:40 | Sem pausas | 11:30–12:10 |
+| Pausas na programação oficial | 10:00–10:40 e 17:00–17:40 | Sem pausas | 11:30–12:10 |
 | Setup por OP | 30 minutos | 60 minutos | Sem setup |
 | Acréscimo no tempo de produção | 15% | 15% | 15% |
+
+Na **Simulação**, o revezamento mantém a produção durante o almoço e o jantar em todos os dias de trabalho. As Injetoras simulam 17h52 nos dias de dois turnos e 8h no domingo extra. A Montagem simula 9h nos dias úteis e o Sopro já é contínuo. O Excel da simulação usa essa mesma regra nas filas e nas duas abas de entregas. Ao publicar a fila, a programação oficial recalcula os horários com suas pausas habituais.
 
 Os três setores param de 24 a 27/12/2026 e de 31/12/2026 a 03/01/2027. De 28 a 30/12/2026, a Montagem mantém seu expediente e as Injetoras e os Sopros 1, 2 e 4 trabalham apenas no primeiro turno. O Sopro 3 trabalha em três turnos contínuos das 05h30 de 28/12 até 00h00 de 31/12. Nos dias de dois turnos, os quatro minutos de sobreposição contam uma única vez por máquina.
 

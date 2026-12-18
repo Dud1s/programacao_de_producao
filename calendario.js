@@ -14,10 +14,17 @@ const calendarioProducao = (() => {
   const FIM_SOPRO_3 = PARADA_ANO_NOVO;
   const FIM_PRIMEIRO = 14 * 60 + 34;
   const FIM_SEGUNDO = 23 * 60 + 22;
-  const SOPRO = [[INICIO, FIM_SEGUNDO]];
+  const TURNOS_CONTINUOS = [[INICIO, FIM_SEGUNDO]];
   const INJETORAS = [[INICIO, 600], [640, 1020], [1060, FIM_SEGUNDO]];
 
   const MONTAGEM = [[INICIO, 11 * 60 + 30], [12 * 60 + 10, 14 * 60 + 30]];
+  const MONTAGEM_CONTINUA = [[INICIO, 14 * 60 + 30]];
+
+  function janelasDoSetor(area, revezamento) {
+    if (area === "montagem") return revezamento ? MONTAGEM_CONTINUA : MONTAGEM;
+    return revezamento || area === "sopro" || area === true ? TURNOS_CONTINUOS : INJETORAS;
+  }
+
   const setores = [
     {id: "injetoras", nome: "Injetoras", aba: "INJETORA", campo: "filas", linhas: 5, chave: "mapa-producao-html-v2"},
     {id: "sopro", nome: "Sopro", aba: "SOPRO", campo: "filas_sopro", linhas: 4, chave: "mapa-producao-sopro-v1"},
@@ -84,7 +91,7 @@ const calendarioProducao = (() => {
       }
       if (base >= PARADA_ANO_NOVO && base < RETORNO) base = RETORNO;
       const dia = new Date(base * 1000).getUTCDay();
-      const domingoExtra = base === DOMINGO_EXTRA && janelas !== MONTAGEM;
+      const domingoExtra = base === DOMINGO_EXTRA && (janelas === INJETORAS || janelas === TURNOS_CONTINUOS);
       if (domingoExtra || (dia >= 1 && dia <= 5)) {
         // Recorte do turno extra nas janelas do setor para manter as pausas.
         const abertura = domingoExtra ? 7 * 60 : INICIO;
@@ -124,11 +131,11 @@ const calendarioProducao = (() => {
     }
   }
 
-  function programar(fila, area, numeroMaquina) {
+  function programar(fila, area, numeroMaquina, simulacao = false) {
     const sopro = area === "sopro" || area === true;
     const sopro3 = sopro && numeroMaquina === 3;
     const montagem = area === "montagem";
-    const janelas = montagem ? MONTAGEM : sopro ? SOPRO : INJETORAS;
+    const janelas = janelasDoSetor(area, simulacao);
     const segundosSemana = 5 * janelas.reduce((total, [a, b]) => total + b - a, 0) * 60;
     let cursor = Date.parse((fila.inicio || "") + "Z") / 1000;
     let opAnterior = "";
@@ -152,14 +159,17 @@ const calendarioProducao = (() => {
 
       cursor = fim;
       opAnterior = op;
-      return {inicio, fim, setup, producao, sopro3};
+      const agenda = {inicio, fim, setup, producao, sopro3};
+      // O revezamento pertence ao cálculo, nunca à fila salva ou publicada.
+      if (simulacao) agenda.revezamento = true;
+      return agenda;
     });
   }
 
   // Reutiliza os turnos do mapa. O setup pode atravessar uma pausa ou uma parada.
-  function* trechosProducao(agenda, sopro, limite) {
+  function* trechosProducao(agenda, area, limite) {
     let {inicio: cursor, fim, setup} = agenda;
-    const janelas = sopro ? SOPRO : INJETORAS;
+    const janelas = janelasDoSetor(area, agenda.revezamento);
     const ate = Math.min(fim, limite);
     while (cursor < ate) {
       const [inicio, fechamento] = janela(cursor, janelas, agenda.sopro3);
@@ -210,7 +220,7 @@ const calendarioProducao = (() => {
         if (agenda.fim <= corte) return qtd;
         if (agenda.inicio >= corte) return 0;
         let segundos = 0;
-        for (const [inicio, fim] of trechosProducao(agenda, area === "sopro", corte)) segundos += fim - inicio;
+        for (const [inicio, fim] of trechosProducao(agenda, area, corte)) segundos += fim - inicio;
         const pecas = qtd * segundos / agenda.producao;
         return Math.min(qtd, Math.floor(pecas + 1e-7));
       }
