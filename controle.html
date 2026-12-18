@@ -2041,7 +2041,7 @@ function duracaoMinutosParada(r) {
 // Premissas combinadas com a Duda:
 //  - Cada turno tem 8h (480 min); 40min são refeição planejada (não conta
 //    contra o OEE) -> 440min de tempo planejado por turno.
-//  - Domingo só conta o 3° turno (os outros dois não são planejados).
+//  - Domingos e, desde 19/12/2026, sábados ficam fora do tempo planejado.
 //  - Capacidade ideal única: 120 peças/hora, para Sopros e Injetoras Grandes.
 //  - Por enquanto, o OEE só considera Sopros e Injetoras Grandes (não inclui
 //    Injetoras Pequenas, PU, montagem, rebarbação, retrabalho).
@@ -2052,16 +2052,9 @@ const CAPACIDADE_IDEAL_PECAS_HORA = 120;
 const DESCRICAO_PARADA_PLANEJADA = 'PARADA PARA REFEIÇÃO';
 const CATEGORIAS_OEE_PERMITIDAS = ['Injetoras Grandes', 'Sopros'];
 
-// Conta quantos turnos são planejados no período/filtro atual (De/Até +
-// filtro de Turno), aplicando a regra do domingo. Esse número é o mesmo
-// para todas as máquinas do escopo (o calendário não muda por máquina).
-// Conta quantos dias existem no período filtrado (De até Até, inclusive).
-// Conta quantos dias ÚTEIS existem no período filtrado (De até Até,
-// inclusive) — a fábrica funciona de segunda a sábado, então domingo não
-// entra na conta. Isso também torna o indicador "dinâmico": se o período
-// filtrado ainda não terminou (ex: mês atual até hoje), só os dias que já
-// aconteceram de fato entram no cálculo.
+// Preserve o calendário histórico nos períodos anteriores à mudança de jornada.
 function contarDiasNoPeriodo() {
+  const primeiroSabadoSemProducao = Date.UTC(2026, 11, 19);
   const filtroIni = document.getElementById('filtroInicio').value;
   const filtroFim = document.getElementById('filtroFim').value;
   if (!filtroIni || !filtroFim) return 0;
@@ -2070,8 +2063,8 @@ function contarDiasNoPeriodo() {
   let dataAtual = new Date(filtroIni + 'T00:00:00Z');
   const dataFim = new Date(filtroFim + 'T00:00:00Z');
   while (dataAtual <= dataFim) {
-    const ehDomingo = dataAtual.getUTCDay() === 0;
-    if (!ehDomingo) diasUteis++;
+    const dia = dataAtual.getUTCDay();
+    if (dia !== 0 && (dia !== 6 || dataAtual.getTime() < primeiroSabadoSemProducao)) diasUteis++;
     dataAtual = new Date(dataAtual.getTime() + 86400000);
   }
   return diasUteis;

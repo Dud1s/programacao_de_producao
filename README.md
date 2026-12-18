@@ -69,7 +69,7 @@ Aplicação web para programar a produção de cinco injetoras, quatro máquinas
 | Regra | Injetoras | Sopro | Montagem |
 | --- | --- | --- | --- |
 | Filas | 5 | 4 | 1 |
-| Dias de produção | Segunda a sábado | Segunda a sábado | Segunda a sexta |
+| Dias de produção | Segunda a sexta | Segunda a sexta | Segunda a sexta |
 | Turnos | 05:30–14:34 e 14:30–23:22 | 05:30–14:34 e 14:30–23:22 | 05:30–14:30 |
 | Pausas | 10:00–10:40 e 17:00–17:40 | Sem pausas | 11:30–12:10 |
 | Setup por OP | 30 minutos | 60 minutos | Sem setup |
@@ -77,7 +77,7 @@ Aplicação web para programar a produção de cinco injetoras, quatro máquinas
 
 Os três setores param de 24 a 27/12/2026 e de 31/12/2026 a 03/01/2027. De 28 a 30/12/2026, a Montagem mantém seu expediente e as Injetoras e o Sopro trabalham apenas no primeiro turno. Nos dias de dois turnos, os quatro minutos de sobreposição contam uma única vez por máquina.
 
-O sistema divide a quantidade pelas peças por hora, acrescenta 15% ao tempo de produção e soma o setup. Linhas consecutivas da mesma OP compartilham o setup. Se a produção passar do horário de trabalho, o tempo restante é transferido para a próxima janela disponível. Aos domingos, as máquinas ficam fora da programação.
+O sistema divide a quantidade pelas peças por hora, acrescenta 15% ao tempo de produção e soma o setup. Linhas consecutivas da mesma OP compartilham o setup. Se a produção passar do horário de trabalho, o tempo restante é transferido para a próxima janela disponível. Aos sábados e domingos, os três setores ficam fora da programação. No Controle, os sábados deixam de compor o tempo disponível do OEE a partir de 19/12/2026, preservando os períodos anteriores.
 
 ## Estrutura do projeto
 

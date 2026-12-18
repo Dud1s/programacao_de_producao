@@ -77,7 +77,7 @@ const calendarioProducao = (() => {
       if (base >= PARADA && base < SO_PRIMEIRO) base = SO_PRIMEIRO;
       if (base >= PARADA_ANO_NOVO && base < RETORNO) base = RETORNO;
       const dia = new Date(base * 1000).getUTCDay();
-      if (dia !== 0 && !(janelas === MONTAGEM && dia === 6)) {
+      if (dia >= 1 && dia <= 5) {
         const limite = base >= SO_PRIMEIRO && base < PARADA_ANO_NOVO ? FIM_PRIMEIRO : FIM_SEGUNDO;
         for (const [inicio, fim] of janelas) {
           if (inicio >= limite) break;
@@ -116,7 +116,7 @@ const calendarioProducao = (() => {
     const sopro = area === "sopro" || area === true;
     const montagem = area === "montagem";
     const janelas = montagem ? MONTAGEM : sopro ? SOPRO : INJETORAS;
-    const segundosSemana = (montagem ? 5 : 6) * janelas.reduce((total, [a, b]) => total + b - a, 0) * 60;
+    const segundosSemana = 5 * janelas.reduce((total, [a, b]) => total + b - a, 0) * 60;
     let cursor = Date.parse((fila.inicio || "") + "Z") / 1000;
     let opAnterior = "";
 
