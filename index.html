@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mapa de Produção</title>
 
-  <script src="calendario.js?v=entregas3"></script>
+  <script src="calendario.js?v=montagem1"></script>
   <script src="entregas.js?v=3"></script>
   <script src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js"></script>
 
@@ -43,6 +43,11 @@
 
     .campos label { flex: 1 1 105px; min-width: 0; }
     .campos .descricao { flex-basis: 245px; }
+    .campos .tipo-montagem { flex-basis: 215px; }
+    .tipo-montagem select { background: #fff8f8; border-color: #cf969d; }
+    .jornada-montagem { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px;
+      padding: 12px 16px; border-left: 4px solid #a91120; background: #fff6f6; border-radius: 5px; }
+    .jornada-montagem strong { color: #981120; }
     .campos input, .campos select { width: 100%; }
     .cabecalho h2 { margin-right: auto; }
     label { display: grid; gap: 4px; font-size: 13px; }
@@ -148,6 +153,7 @@
   <nav class="abas-area abas-principais" aria-label="Áreas de produção">
     <a href="?area=injetoras" id="aba-injetoras">Injetoras</a>
     <a href="?area=sopro" id="aba-sopro">Sopro</a>
+    <a href="?area=montagem" id="aba-montagem">Montagem</a>
     <a href="reuniao.html" id="aba-reuniao">Reunião</a>
     <a href="controle.html">Controle</a>
     <a href="?visao=simulacao" id="aba-simulacao">Simulação</a>
@@ -171,6 +177,9 @@
         <label>OP <input name="op" inputmode="numeric" placeholder="Ex.: 56958"></label>
         <label>Código <input name="codigo" aria-describedby="retorno-material" required></label>
         <label class="descricao">Descrição <input name="descricao" required></label>
+        <label class="tipo-montagem" hidden>Tipo de montagem
+          <select id="tipo-montagem"><option value="">Identificar pelo código</option></select>
+        </label>
         <label>Quantidade <input name="qtd" type="number" min="0" max="10000000" step="any" required></label>
         <label>Peças/h <input name="taxa" type="number" min="0.01" step="any" required></label>
         <label>Status <input name="status"></label>
@@ -203,7 +212,7 @@
     <div id="mapa"></div>
   </div>
   <div id="destinos-maquinas" class="destinos-maquinas" hidden>
-    <strong>Solte na injetora de destino</strong>
+    <strong>Solte na fila de destino</strong>
   </div>
 
   <dialog id="filtro">
@@ -227,29 +236,33 @@
 
 const $ = seletor => document.querySelector(seletor);
 const parametros = new URLSearchParams(location.search);
-const ehSopro = parametros.get("area") === "sopro";
-const areaAtual = ehSopro ? "sopro" : "injetoras";
-const nomeArea = ehSopro ? "Sopro" : "Injetoras";
+const {setores} = calendarioProducao;
+const areaPedida = parametros.get("area");
+const setorAtual = setores.find(setor => setor.id === areaPedida) || setores[0];
+const {id: areaAtual, nome: nomeArea} = setorAtual;
+const ehMontagem = areaAtual === "montagem";
+const ehSopro = areaAtual === "sopro";
+const usaApontamentos = ehMontagem || ehSopro;
 const modoSimulacao = parametros.get("visao") === "simulacao";
 $("#aba-simulacao").href = "?area=" + areaAtual + "&visao=simulacao";
 if (modoSimulacao) {
   $("#exportar").hidden = true;
   $("#importacao p").textContent = "Confirme para substituir as filas do rascunho pelos produtos da planilha.";
 }
-const nomeMaquina = i => (ehSopro ? "SOPRO " : "INJETORA ") + (i + 1);
+const nomeMaquina = i => setorAtual.aba + " " + (i + 1);
 const modoMRP = parametros.get("visao") === "mrp";
 const abaAtual = modoMRP ? "mrp" : modoSimulacao ? "simulacao" : areaAtual;
 $("#aba-" + abaAtual).setAttribute("aria-current", "page");
 document.title += (modoSimulacao ? " — Simulação de " : " — ") + nomeArea;
-const maquinas = Array.from({length: ehSopro ? 4 : 5}, (_, i) => nomeMaquina(i));
+const maquinas = Array.from({length: setorAtual.linhas}, (_, i) => nomeMaquina(i));
 if (ehSopro) {
   $("#regras-area").textContent = "Turnos contínuos, sem pausas. Setup de 60 minutos por OP e acréscimo de 15% no tempo de produção.";
   document.querySelector("[name=status]").parentElement.hidden = true;
 }
 
-const colunas = ["Máquina", "OP", "Código", "Descrição", "Qtd.", "Peças/h", ehSopro ? "Status de produção" : "Status", "Início", "Fim"];
+const colunas = ["Máquina", "OP", "Código", "Descrição", "Qtd.", "Peças/h", usaApontamentos ? "Status de produção" : "Status", "Início", "Fim"];
 const filtros = maquinas.map(() => new Map());
-const chaveProgramacao = ehSopro ? "mapa-producao-sopro-v1" : "mapa-producao-html-v2";
+const chaveProgramacao = setorAtual.chave;
 let chave = modoSimulacao ? null : chaveProgramacao;
 let revisaoBaseSimulacao;
 const DIA = 86400;
@@ -332,7 +345,7 @@ function normalizar(texto) {
   return texto.normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toUpperCase();
 }
 
-function statusProduto(item, sopro = ehSopro) {
+function statusProduto(item, sopro = usaApontamentos) {
   if (sopro) return statusSopro({...item, ...apontamentosExcel.get(item.idProducao)});
   const status = item.status || "";
   const originalVirtual = normalizar(status) === "VIRTUAL";
@@ -504,7 +517,7 @@ function adicionarTransferencia(acoes, origem, item) {
   const controle = elemento("span", acoes, "", "transferencia");
   const alca = elemento("span", controle, "⠿", "alca-produto");
   alca.draggable = true;
-  alca.title = "Arraste este produto para outra injetora";
+  alca.title = "Arraste este produto para outra fila";
   alca.setAttribute("aria-hidden", "true");
 
   alca.addEventListener("dragstart", evento => {
@@ -565,7 +578,7 @@ function renderizar() {
       confirmacao.hidden = true;
     });
 
-    const limpar = botao(cabecalho, "Limpar máquina", () => {
+    const limpar = botao(cabecalho, ehMontagem ? "Limpar fila" : "Limpar máquina", () => {
       confirmacao.hidden = !confirmacao.hidden;
     });
     limpar.disabled = !fila.itens.length;
@@ -646,7 +659,7 @@ function renderizar() {
       };
 
       const status = elemento("td", linha);
-      if (ehSopro && item.idProducao) status.dataset.statusProduto = item.idProducao;
+      if (usaApontamentos && item.idProducao) status.dataset.statusProduto = item.idProducao;
       const celulaInicio = elemento("td", linha);
       const inicio = elemento("input", celulaInicio, "", "inicio");
       inicio.placeholder = "DD/MM/AAAA HH:MM";
@@ -701,9 +714,9 @@ function renderizar() {
       };
 
       const acoes = elemento("td", linha, "", "botoes-linha");
-      adicionarTransferencia(acoes, m, item);
+      if (maquinas.length > 1) adicionarTransferencia(acoes, m, item);
       let virtual;
-      if (!ehSopro) {
+      if (!usaApontamentos) {
         virtual = botao(acoes, "Virtual", () => {
           item.virtual = statusProduto(item) !== "VIRTUAL";
           salvar();
@@ -722,7 +735,7 @@ function renderizar() {
     });
 
     function atualizar() {
-      const agenda = programar(fila, ehSopro);
+      const agenda = programar(fila, areaAtual);
       let visiveis = 0;
 
       valores = linhas.map(({item, status, virtual, inicio, ajuste, fim}, i) => {
@@ -764,10 +777,42 @@ function renderizar() {
 }
 
 const cadastro = $("#cadastro");
+const tipoMontagem = $("#tipo-montagem");
 
-maquinas.forEach((nome, i) => {
-  elemento("option", $("#maquinas"), nome).value = i;
-});
+let buscarDescricoesMontagem;
+function sugerirMontagem() {
+  if (!ehMontagem) return;
+  const produto = calendarioProducao.identificarMontagem(cadastro.elements.descricao.value, cadastro.elements.codigo.value);
+  tipoMontagem.value = produto?.nome ?? "";
+  cadastro.elements.taxa.value = produto?.taxa ?? "";
+  return produto;
+}
+
+if (ehMontagem) {
+  const [turno, paradas, regras] = document.querySelectorAll("#programacao-area > p");
+  turno.className = "jornada-montagem";
+  turno.innerHTML = "<strong>Montagem</strong><span>Segunda a sexta · 05h30 às 14h30</span><span>Almoço · 11h30 às 12h10</span><strong>8h20 por dia</strong><span>Tempo adicional de 15% · Sem setup</span>";
+  paradas.textContent = "Sem produção de 24 a 27/12/2026 e de 31/12/2026 a 03/01/2027.";
+  regras.hidden = true;
+  cadastro.elements.status.parentElement.hidden = true;
+  cadastro.elements.maquina.parentElement.hidden = true;
+  cadastro.elements.codigo.placeholder = "Digite o código";
+  cadastro.elements.descricao.placeholder = "Preenchida pelo cadastro";
+  cadastro.elements.qtd.min = "1";
+  cadastro.elements.qtd.step = "1";
+  tipoMontagem.parentElement.hidden = false;
+  for (const produto of calendarioProducao.produtosMontagem) {
+    elemento("option", tipoMontagem, produto.nome + " · " + produto.taxa + " pç/h").value = produto.nome;
+  }
+  tipoMontagem.onchange = () => {
+    const produto = calendarioProducao.produtosMontagem.find(p => p.nome === tipoMontagem.value);
+    if (!produto) return sugerirMontagem();
+    cadastro.elements.taxa.value = produto.taxa;
+    $("#retorno-material").hidden = true;
+    cadastro.elements.qtd.focus();
+  };
+  cadastro.elements.descricao.addEventListener("input", sugerirMontagem);
+}
 
 cadastro.elements.op.onblur = () => {
   cadastro.elements.op.value = formatarOP(cadastro.elements.op.value);
@@ -792,7 +837,7 @@ cadastro.onsubmit = evento => {
     descricao,
     qtd: Number(dados.get("qtd")),
     taxa: Number(dados.get("taxa")),
-    status: ehSopro ? "" : dados.get("status").trim()
+    status: usaApontamentos ? "" : dados.get("status").trim()
   });
 
   cadastro.reset();
@@ -896,8 +941,8 @@ function dataDoExcel(valor, data1904) {
 function localizarAba(arquivos) {
   const livro = lerXML(arquivos["xl/workbook.xml"]);
   const abas = tags(livro, "sheet");
-  const desejada = ehSopro ? "SOPRO" : "INJETORA";
-  const nomes = ehSopro ? ["SOPRO"] : ["INJETORA", "INJETORAS", "OTIMIZADOR+VIRTUAL"];
+  const desejada = setorAtual.aba;
+  const nomes = usaApontamentos ? [desejada] : ["INJETORA", "INJETORAS", "OTIMIZADOR+VIRTUAL"];
   const aba = abas.find(s => nomes.includes(normalizar(s.getAttribute("name")))) ??
     (abas.length === 1 ? abas[0] : undefined);
 
@@ -933,33 +978,48 @@ async function importar(arquivo) {
     const arquivos = abrirXlsx(bytes);
     const data1904 = usaData1904(arquivos);
     const novas = maquinas.map(() => ({inicio: "", itens: []}));
-    let secao = -1;
+    let secao = ehMontagem ? 0 : -1;
     let encontrouCabecalho = false;
+    let colunasMontagem;
     let total = 0;
 
-    for (const {numero, valores} of lerLinhas(arquivos, localizarAba(arquivos))) {
-      const [maquina, op, codigo, descricao, qtd, taxa, status, inicio] = valores;
+    const linhasImportadas = lerLinhas(arquivos, localizarAba(arquivos));
+    const materiais = [];
+    for (const {numero, valores} of linhasImportadas) {
+      if (ehMontagem && !encontrouCabecalho && !ehCabecalho(valores)) {
+        const titulos = valores.map(v => normalizar(v).replace(/[^A-Z0-9]/g, ""));
+        const indice = (...nomes) => titulos.findIndex(t => nomes.includes(t));
+        const desc = indice("DESCRICAO", "KIT", "PRODUTO");
+        const qtd = indice("QUANTIDADE", "QTD", "QTDE", "QTDAPRODUZIR", "QUANTIDADEAPRODUZIR");
+        if (indice("CODIGO", "SKU") >= 0 && qtd >= 0) {
+          colunasMontagem = [indice("MAQUINA", "LINHA"), indice("OP"), indice("CODIGO", "SKU"), desc, qtd,
+            indice("PECASH", "PECASHORA"), -1, indice("INICIO")];
+          encontrouCabecalho = true;
+          continue;
+        }
+      }
+      const [maquina, op, codigo, descricao, qtd, taxa, status, inicio] = colunasMontagem
+        ? colunasMontagem.map(i => valores[i] ?? "") : valores;
 
       if (ehCabecalho(valores)) {
         encontrouCabecalho = true;
         const nome = normalizar(maquina);
-        const numeroDaSecao = nome.match(/^(?:INJETORA|SOPRO)\s*([1-5])$/)?.[1];
+        const numeroDaSecao = nome.match(/^(?:INJETORA|SOPRO|MONTAGEM)\s*([1-5])$/)?.[1];
         if (numeroDaSecao) secao = Number(numeroDaSecao) - 1;
         continue;
       }
 
-      if (!encontrouCabecalho || !valores.slice(1).some(Boolean)) continue;
+      if (!encontrouCabecalho || !(colunasMontagem ? valores : valores.slice(1)).some(Boolean)) continue;
 
-      const m = maquina ? maquinas.indexOf(normalizar(maquina).replace(/\s+/g, " ")) : secao;
+      const m = ehMontagem && normalizar(maquina) === "MONTAGEM" ? 0 : maquina ? maquinas.indexOf(normalizar(maquina).replace(/\s+/g, " ")) : secao;
       const quantidade = Number(qtd.replace(",", "."));
       const pecasHora = Number(taxa.replace(",", "."));
-
-      if (m < 0 || m >= maquinas.length || !codigo || !descricao || !qtd ||
+      if (m < 0 || m >= maquinas.length || !codigo || !qtd ||
           !Number.isFinite(quantidade) || quantidade < 0 || quantidade > 10000000 ||
-          !Number.isFinite(pecasHora) || pecasHora < 0.01) {
+          (ehMontagem ? !Number.isInteger(quantidade) || quantidade < 1 :
+            !descricao || !Number.isFinite(pecasHora) || pecasHora < 0.01)) {
         throw new Error(`Confira máquina, código, descrição, quantidade e peças/h na linha ${numero}.`);
       }
-
       if (inicio && !novas[m].inicio) {
         novas[m].inicio = dataDoExcel(inicio, data1904);
         if (!novas[m].inicio) {
@@ -969,9 +1029,10 @@ async function importar(arquivo) {
 
       novas[m].itens.push({
         op, codigo, descricao, qtd: quantidade, taxa: pecasHora,
-        status: ehSopro && normalizar(status) === "VIRTUAL" ? "" : status
+        status: usaApontamentos && normalizar(status) === "VIRTUAL" ? "" : status
       });
 
+      if (ehMontagem) materiais.push({item: novas[m].itens.at(-1), numero});
       secao = m;
       total++;
       if (total > 5000) throw new Error("Importe até 5.000 produtos por vez.");
@@ -979,6 +1040,18 @@ async function importar(arquivo) {
 
     if (!total) throw new Error("Nenhum produto encontrado no formato do mapa.");
 
+    if (ehMontagem) {
+      $("#mensagem").textContent = "Consultando os códigos da Montagem…";
+      const descricoes = await buscarDescricoesMontagem(materiais.map(({item}) => item.codigo.toUpperCase()));
+      for (const {item, numero} of materiais) {
+        item.descricao = descricoes.get(item.codigo.toUpperCase()) || item.descricao;
+        const produto = calendarioProducao.identificarMontagem(item.descricao, item.codigo);
+        if (produto) item.taxa = produto.taxa;
+        if (!item.descricao || !Number.isFinite(item.taxa) || item.taxa < 0.01) {
+          throw new Error(`Linha ${numero}, código ${item.codigo}. Confira a descrição e informe peças/h se o modelo não for reconhecido.`);
+        }
+      }
+    }
     importacao = {filas: novas, modelo: ""};
     $("#contagem").textContent = arquivo.name + " · " +
       novas.map((fila, i) => `${maquinas[i]}: ${fila.itens.length}`).join(" | ");
@@ -1033,10 +1106,10 @@ function statusSopro(item) {
 }
 
 async function lerFilasExcel() {
-  const resposta = await fetch(projetoExcel + "/rest/v1/programacao_fabrica?select=filas,filas_sopro", {
+  const resposta = await fetch(projetoExcel + "/rest/v1/programacao_fabrica?select=filas,filas_sopro,filas_montagem", {
     headers: {apikey: chaveExcel}, cache: "no-store"
   });
-  if (!resposta.ok) throw new Error("Não foi possível consultar as duas áreas na nuvem.");
+  if (!resposta.ok) throw new Error("Não foi possível consultar as áreas na nuvem.");
   const [dados] = await resposta.json();
   return dados ?? {};
 }
@@ -1049,17 +1122,20 @@ function exportarPlanilha(dados, incluirApontamentosInjetora, simulacao = false)
   const borda = Object.fromEntries(["top", "right", "bottom", "left"].map(lado => [lado, {style: "thin"}]));
   const fonte = {name: "Aptos Narrow", sz: 11};
 
-  for (const sopro of [false, true]) {
-    const nome = sopro ? "SOPRO" : "INJETORA";
-    const filas = (sopro ? dados.filas_sopro : dados.filas) ?? [];
+  for (const setor of setores) {
+    const {aba: nome, campo, id} = setor;
+    const sopro = id === "sopro";
+    const injetora = id === "injetoras";
+    const filas = dados[campo] ?? [];
+    if (id === "montagem" && !filas.length) continue;
     if (simulacao && !filas.length) continue;
-    const temProducao = !sopro && incluirApontamentosInjetora;
+    const temProducao = injetora && incluirApontamentosInjetora;
     const linhas = [[simulacao ? "SIMULAÇÃO — " + nome : nome]];
     const cabecalhos = new Set([0]);
     const produtos = new Map();
     const data = segundos => Number.isFinite(segundos) ? Math.round(segundos) / 86400 + 25569 : "";
 
-    for (let m = 0; m < (sopro ? 4 : 5); m++) {
+    for (let m = 0; m < setor.linhas; m++) {
       const maquina = nome + " " + (m + 1);
       cabecalhos.add(linhas.length);
       linhas.push([
@@ -1069,11 +1145,11 @@ function exportarPlanilha(dados, incluirApontamentosInjetora, simulacao = false)
       ]);
       const fila = filas[m];
       if (!fila) continue;
-      const agenda = programar(fila, sopro);
+      const agenda = programar(fila, id);
       fila.itens.forEach((item, i) => {
         if (sopro) ordensSopro.push({item, agenda: agenda[i]});
-        const status = sopro ? statusSopro(item) : statusProduto(item, false);
-        produtos.set(linhas.length, {item, rosa: !sopro && status === "VIRTUAL"});
+        const status = !injetora ? statusSopro(item) : statusProduto(item, false);
+        produtos.set(linhas.length, {item, rosa: injetora && status === "VIRTUAL"});
         linhas.push([
           maquina, formatarOP(item.op), item.codigo, item.descricao, item.qtd, item.taxa,
           status, data(agenda[i].inicio), data(agenda[i].fim),
@@ -1114,7 +1190,7 @@ function exportarPlanilha(dados, incluirApontamentosInjetora, simulacao = false)
 
 const apontamentosExcel = new Map();
 function carregarApontamentos(dados) {
-  for (const fila of [...(dados.filas ?? []), ...(dados.filas_sopro ?? [])]) {
+  for (const fila of [...(dados.filas ?? []), ...(dados.filas_sopro ?? []), ...(dados.filas_montagem ?? [])]) {
     for (const item of fila.itens) {
       if (item.idProducao) apontamentosExcel.set(item.idProducao, {
         situacao: item.situacao, produzido: item.produzido, observacao: item.observacao
@@ -1131,7 +1207,7 @@ function atualizarStatusVisivel() {
   }
 }
 
-if (ehSopro && !modoSimulacao) lerFilasExcel().then(dados => {
+if (usaApontamentos && !modoSimulacao) lerFilasExcel().then(dados => {
   carregarApontamentos(dados);
   atualizarStatusVisivel();
 }).catch(() => {});
@@ -1141,18 +1217,20 @@ $("#exportar").onclick = async () => {
   const botaoExportar = $("#exportar");
   botaoExportar.disabled = true;
   try {
-    const outraChave = ehSopro ? "mapa-producao-html-v2" : "mapa-producao-sopro-v1";
-    let outroLocal;
-    try { outroLocal = JSON.parse(localStorage.getItem(outraChave))?.filas; } catch {}
     const remoto = await lerFilasExcel().catch(() => ({}));
     carregarApontamentos(remoto);
     const ativas = filas.map(fila => ({
       ...fila,
       itens: fila.itens.map(item => ({...item, ...apontamentosExcel.get(item.idProducao)}))
     }));
-    const dados = ehSopro
-      ? {filas: remoto.filas?.length ? remoto.filas : outroLocal, filas_sopro: ativas}
-      : {filas: ativas, filas_sopro: remoto.filas_sopro?.length ? remoto.filas_sopro : outroLocal};
+    const dados = {[setorAtual.campo]: ativas};
+    for (const setor of setores) {
+      if (setor === setorAtual) continue;
+      dados[setor.campo] = remoto[setor.campo];
+      if (!dados[setor.campo]?.length) {
+        try { dados[setor.campo] = JSON.parse(localStorage.getItem(setor.chave))?.filas; } catch {}
+      }
+    }
     const bytes = exportarPlanilha(dados, false);
     urlDownload = URL.createObjectURL(new Blob([bytes], {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -1296,13 +1374,14 @@ function criarNotificacoesReuniao(cliente, link) {
       <nav class="abas-area" aria-label="Áreas da simulação">
         <a href="?area=injetoras&visao=simulacao" id="simular-injetoras">Injetoras</a>
         <a href="?area=sopro&visao=simulacao" id="simular-sopro">Sopro</a>
+        <a href="?area=montagem&visao=simulacao" id="simular-montagem">Montagem</a>
       </nav>
       <p>Rascunho neste navegador. A fábrica recebe as mudanças quando você publica a simulação.</p>
     ` : ""}
     <div class="acoes" id="acoes-nuvem" hidden>
       <button type="button" class="primario" id="salvar-nuvem">${modoSimulacao ? "Publicar simulação" : "Salvar na nuvem"}</button>
       <button type="button" id="carregar-nuvem">${modoSimulacao ? "Copiar programação publicada" : "Carregar da nuvem"}</button>
-      ${modoSimulacao ? '<button type="button" id="exportar-simulacao" title="Baixar os rascunhos de Injetoras e Sopro disponíveis neste navegador">Exportar simulação em Excel</button>' : ""}
+      ${modoSimulacao ? '<button type="button" id="exportar-simulacao" title="Baixar os rascunhos dos setores disponíveis neste navegador">Exportar simulação em Excel</button>' : ""}
       <button type="button" id="sair-nuvem">Sair</button>
     </div>
     <p id="mensagem-nuvem" role="status"></p>
@@ -1316,7 +1395,7 @@ function criarNotificacoesReuniao(cliente, link) {
   const retornoLogin = entrada.querySelector("#retorno-login");
   const consulta = new URL("publico.html", location.href);
   const abrirControle = new URLSearchParams(location.search).get("destino") === "controle";
-  if (ehSopro) consulta.searchParams.set("area", "sopro");
+  consulta.searchParams.set("area", areaAtual);
   entrada.querySelector("#consulta-publica").href = consulta.href;
   const acoes = painel.querySelector("#acoes-nuvem");
   const mensagem = painel.querySelector("#mensagem-nuvem");
@@ -1345,6 +1424,17 @@ function criarNotificacoesReuniao(cliente, link) {
   const campoDescricao = cadastro.elements.descricao;
   const retornoMaterial = document.querySelector("#retorno-material");
   const descricoes = new Map();
+  buscarDescricoesMontagem = async codigos => {
+    const inicioSessao = sessao;
+    if (!inicioSessao) throw new Error("Entre para consultar o cadastro.");
+    const distintos = [...new Set(codigos)];
+    for (let i = 0; i < distintos.length; i += 250) {
+      const {data, error} = await cliente.rpc("mapa_descricoes_montagem", {p_codigos: distintos.slice(i, i + 250)});
+      if (error || sessao !== inicioSessao) throw new Error("Não foi possível conferir os códigos no cadastro.");
+      for (const [codigo, descricao] of Object.entries(data)) descricoes.set(codigo, descricao);
+    }
+    return descricoes;
+  };
   let codigoDaDescricao;
   let consultaMaterial = 0;
   let tempoMaterial;
@@ -1363,12 +1453,17 @@ function criarNotificacoesReuniao(cliente, link) {
   campoCodigo.addEventListener("input", () => {
     cancelarConsultaMaterial();
     const codigo = campoCodigo.value.trim().toUpperCase();
-    if (codigoDaDescricao && codigoDaDescricao !== codigo) {
+    if (ehMontagem || (codigoDaDescricao && codigoDaDescricao !== codigo)) {
       campoDescricao.value = "";
+      if (ehMontagem) {
+        tipoMontagem.value = "";
+        cadastro.elements.taxa.value = "";
+      }
       codigoDaDescricao = undefined;
     }
     if (!codigo || !sessao) return;
 
+    if (ehMontagem) informarMaterial("Consultando o código…");
     const consulta = consultaMaterial;
     const sessaoDaConsulta = sessao;
     const resultadoAtual = () => consulta === consultaMaterial
@@ -1389,8 +1484,11 @@ function criarNotificacoesReuniao(cliente, link) {
           return;
         }
         campoDescricao.value = descricao;
+        const produto = sugerirMontagem();
         codigoDaDescricao = codigo;
-        informarMaterial("Descrição preenchida pelo cadastro.");
+        informarMaterial(ehMontagem
+          ? produto ? produto.nome + " · " + produto.taxa + " peças/h" : "Descrição sem taxa definida. Selecione o tipo de montagem ou informe peças/h."
+          : "Descrição preenchida pelo cadastro.");
       } catch {
         if (resultadoAtual()) informarMaterial("Não foi possível consultar o cadastro. Você pode digitar a descrição.");
       }
@@ -1421,7 +1519,7 @@ function criarNotificacoesReuniao(cliente, link) {
     modelo: dados.modelo || "",
     prazosOP: lerPrazosSalvos(dados.prazosOP)
   } : undefined;
-  const dadosDaArea = estado => normalizarDados(ehSopro ? estado?.sopro : estado);
+  const dadosDaArea = estado => normalizarDados(usaApontamentos ? estado?.[areaAtual] : estado);
   let estadoRemoto;
   document.querySelectorAll(".abas-area a").forEach(link => {
     link.addEventListener("click", evento => {
@@ -1614,8 +1712,8 @@ function criarNotificacoesReuniao(cliente, link) {
     const programacaoAnterior = dadosDaArea(estadoRemoto);
     if (modoSimulacao) prazosOP = lerPrazosSalvos(programacaoAnterior?.prazosOP);
     const dadosArea = JSON.parse(JSON.stringify(dadosLocais()));
-    const estado = ehSopro
-      ? {...(estadoRemoto ?? {}), sopro: dadosArea}
+    const estado = usaApontamentos
+      ? {...(estadoRemoto ?? {}), [areaAtual]: dadosArea}
       : {...(estadoRemoto ?? {}), ...dadosArea};
     const proxima = (revisao ?? 0) + 1;
 
@@ -1650,7 +1748,7 @@ function criarNotificacoesReuniao(cliente, link) {
           revisao = atual.data.revisao;
           pendente = true;
           automatico = true;
-          mensagem.textContent = "Sincronizando as duas áreas…";
+          mensagem.textContent = "Sincronizando as áreas…";
           return;
         }
         automatico = false;
@@ -1823,18 +1921,20 @@ function criarNotificacoesReuniao(cliente, link) {
     if (!sessao || sincronizando) return;
     try {
       // A área aberta pode ter mudanças ainda não gravadas no navegador.
-      const outraArea = ehSopro ? "injetoras" : "sopro";
-      const outro = localStorage.getItem("mapa-simulacao:" + sessao.user.id + ":" + outraArea);
-      const outrasFilas = outro ? JSON.parse(outro).filas : [];
-      if (outro && (!Array.isArray(outrasFilas) || outrasFilas.length !== (ehSopro ? 5 : 4))) {
-        throw new Error("Confira o rascunho de " + outraArea + ".");
+      const dados = {[setorAtual.campo]: filas};
+      for (const setor of setores) {
+        if (setor === setorAtual) continue;
+        const copia = localStorage.getItem("mapa-simulacao:" + sessao.user.id + ":" + setor.id);
+        if (!copia) continue;
+        const rascunho = JSON.parse(copia).filas;
+        if (!Array.isArray(rascunho) || rascunho.length !== setor.linhas) {
+          throw new Error("Confira o rascunho de " + setor.nome + ".");
+        }
+        dados[setor.campo] = rascunho;
       }
-      const dados = ehSopro
-        ? {filas: outrasFilas, filas_sopro: filas}
-        : {filas, filas_sopro: outrasFilas};
       const bytes = exportarPlanilha(dados, false, true);
       const link = document.createElement("a");
-      const areas = outrasFilas.length ? "Injetoras e Sopro" : nomeArea;
+      const areas = new Intl.ListFormat("pt-BR").format(setores.filter(s => dados[s.campo]).map(s => s.nome));
       link.download = "Simulação - " + areas + ".xlsx";
       link.href = URL.createObjectURL(new Blob([bytes], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

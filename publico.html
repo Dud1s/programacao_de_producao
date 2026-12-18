@@ -137,7 +137,7 @@
       text-align: center; font: 700 11px/17px system-ui, sans-serif;
     }
   </style>
-  <script src="calendario.js?v=entregas3"></script>
+  <script src="calendario.js?v=montagem1"></script>
   <script src="entregas.js?v=3"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" defer></script>
@@ -149,6 +149,7 @@
   <nav class="abas-area abas-principais" aria-label="Áreas de produção">
     <a href="?area=injetoras" id="aba-injetoras">Injetoras</a>
     <a href="?area=sopro" id="aba-sopro">Sopro</a>
+    <a href="?area=montagem" id="aba-montagem">Montagem</a>
     <a href="reuniao.html" id="aba-reuniao" hidden>Reunião</a>
     <a href="controle.html">Controle</a>
   </nav>
@@ -337,20 +338,25 @@ window.addEventListener("DOMContentLoaded", () => {
 "use strict";
 
 const projeto = "https://cpyhnzfoqygcfdbrfqfn.supabase.co";
-const ehSopro = new URLSearchParams(location.search).get("area") === "sopro";
-const areaAtual = ehSopro ? "sopro" : "injetoras";
-const nomeArea = ehSopro ? "Sopro" : "Injetoras";
-const nomeMaquina = i => (ehSopro ? "SOPRO " : "INJETORA ") + (i + 1);
+const {setores} = calendarioProducao;
+const areaPedida = new URLSearchParams(location.search).get("area");
+const setorAtual = setores.find(setor => setor.id === areaPedida) || setores[0];
+const {id: areaAtual, nome: nomeArea} = setorAtual;
+const ehMontagem = areaAtual === "montagem";
+const ehSopro = areaAtual === "sopro";
+const usaApontamentos = ehMontagem || ehSopro;
+const nomeMaquina = i => setorAtual.aba + " " + (i + 1);
 document.querySelector("#aba-" + areaAtual).setAttribute("aria-current", "page");
 document.title += " — " + nomeArea;
-const campoFilas = ehSopro ? "filas_sopro" : "filas";
+if (ehMontagem) document.querySelector("#programacao-area p").textContent = "Montagem de segunda a sexta, das 05h30 às 14h30. Almoço das 11h30 às 12h10.";
+const campoFilas = setorAtual.campo;
 let dadosDasAbas = {};
-const url = projeto + "/rest/v1/programacao_fabrica?select=filas,filas_sopro";
+const url = projeto + "/rest/v1/programacao_fabrica?select=filas,filas_sopro,filas_montagem";
 document.querySelector("#baixar").download = "MAPA DE PRODUÇÃO.xlsx";
 const chavePublica = "sb_publishable_oR5Osoj92IAsGdWE99YqfA_eogvjRyj";
 const colunas = [
   "Máquina", "Posição", "OP", "Código", "Descrição", "Qtd.",
-  "Peças/h", ehSopro ? "Status de produção" : "Status", "Início", "Fim", ...(!ehSopro ? ["Produção"] : []), "Observação"
+  "Peças/h", usaApontamentos ? "Status de produção" : "Status", "Início", "Fim", ...(!usaApontamentos ? ["Produção"] : []), "Observação"
 ];
 
 const mapa = document.querySelector("#mapa");
@@ -416,25 +422,25 @@ function renderizar(filas) {
 
     const corpo = tabela.createTBody();
     corpo.setAttribute("role", "rowgroup");
-    const agenda = programar(fila, ehSopro);
+    const agenda = programar(fila, areaAtual);
 
     fila.itens.forEach((item, i) => {
       const linha = corpo.insertRow();
       linha.setAttribute("role", "row");
       const status = statusProduto(item);
       if (situacaoProduto(item) === "produzido") linha.className = "linha-produzida";
-      else if (!ehSopro && status === "VIRTUAL") linha.className = "virtual";
+      else if (!usaApontamentos && status === "VIRTUAL") linha.className = "virtual";
 
       const valores = [
         nome, i + 1, formatarOP(item.op), item.codigo, item.descricao,
-        item.qtd, item.taxa, ...(!ehSopro ? [status] : []), mostrarData(agenda[i].inicio), mostrarData(agenda[i].fim)
+        item.qtd, item.taxa, ...(!usaApontamentos ? [status] : []), mostrarData(agenda[i].inicio), mostrarData(agenda[i].fim)
       ];
 
       valores.forEach(valor => {
         elemento("td", linha, valor === "" || valor == null ? "—" : String(valor));
       });
       const producao = botoesDaFabrica(linha, item);
-      if (ehSopro) linha.insertBefore(producao, linha.cells[7]);
+      if (usaApontamentos) linha.insertBefore(producao, linha.cells[7]);
 
       colunas.forEach((nomeColuna, indice) => {
         const celula = linha.cells[indice];
@@ -460,7 +466,7 @@ async function carregar() {
   try {
     const opcoes = {headers: {apikey: chavePublica}, cache: "no-store"};
     let resposta = await fetch(url, opcoes);
-    if (!ehSopro && resposta.status === 404) {
+    if (!usaApontamentos && resposta.status === 404) {
       resposta = await fetch(projeto + "/rest/v1/programacao_publica?select=filas", opcoes);
     }
 
@@ -469,8 +475,8 @@ async function carregar() {
     const dados = await resposta.json();
     dadosDasAbas = dados[0] ?? {};
     const filasPublicadas = dadosDasAbas[campoFilas];
-    const filas = ehSopro && !filasPublicadas?.length
-      ? Array.from({length: 4}, () => ({inicio: "", itens: []}))
+    const filas = usaApontamentos && !filasPublicadas?.length
+      ? Array.from({length: setorAtual.linhas}, () => ({inicio: "", itens: []}))
       : filasPublicadas;
 
     if (!Array.isArray(filas)) {
@@ -484,12 +490,12 @@ async function carregar() {
     }
 
     filasAtuais = filas;
-    exportar.disabled = ![...(dadosDasAbas.filas ?? []), ...(dadosDasAbas.filas_sopro ?? [])]
+    exportar.disabled = ![...(dadosDasAbas.filas ?? []), ...(dadosDasAbas.filas_sopro ?? []), ...(dadosDasAbas.filas_montagem ?? [])]
       .some(fila => fila.itens.length);
     invalidarExcel();
     renderizar(filas);
-    if (ehSopro && !filas.some(fila => fila.itens.length)) {
-      mensagem.textContent = "Ainda não há programação de Sopro publicada.";
+    if (usaApontamentos && !filas.some(fila => fila.itens.length)) {
+      mensagem.textContent = "Ainda não há programação de " + nomeArea + " publicada.";
       return;
     }
     mensagem.textContent = autorizado && filas.some(fila => fila.itens.some(item => !item.idProducao))
@@ -511,7 +517,7 @@ const acesso = document.querySelector("#acesso");
 const abrirEdicao = document.querySelector("#abrir-edicao");
 const abaReuniao = document.querySelector("#aba-reuniao");
 const urlLogin = new URL("index.html", location.href);
-if (ehSopro) urlLogin.searchParams.set("area", "sopro");
+if (usaApontamentos) urlLogin.searchParams.set("area", areaAtual);
 acesso.href = abrirEdicao.href = urlLogin.href;
 const mensagemAcesso = document.querySelector("#mensagem-acesso");
 const dialogo = document.querySelector("#nota");
@@ -925,7 +931,7 @@ const rotulosSituacao = new Map([
 ]);
 
 function situacaoProduto(item) {
-  if (ehSopro) {
+  if (usaApontamentos) {
     const status = statusSopro(item);
     return [...rotulosSituacao].find(([, rotulo]) => rotulo === status)?.[0] ?? "pendente";
   }
@@ -991,16 +997,19 @@ function exportarPlanilha(dados, incluirApontamentosInjetora) {
   const borda = Object.fromEntries(["top", "right", "bottom", "left"].map(lado => [lado, {style: "thin"}]));
   const fonte = {name: "Aptos Narrow", sz: 11};
 
-  for (const sopro of [false, true]) {
-    const nome = sopro ? "SOPRO" : "INJETORA";
-    const filas = (sopro ? dados.filas_sopro : dados.filas) ?? [];
-    const temProducao = !sopro && incluirApontamentosInjetora;
+  for (const setor of setores) {
+    const {aba: nome, campo, id} = setor;
+    const sopro = id === "sopro";
+    const injetora = id === "injetoras";
+    const filas = dados[campo] ?? [];
+    if (id === "montagem" && !filas.length) continue;
+    const temProducao = injetora && incluirApontamentosInjetora;
     const linhas = [[nome]];
     const cabecalhos = new Set([0]);
     const produtos = new Map();
     const data = segundos => Number.isFinite(segundos) ? Math.round(segundos) / 86400 + 25569 : "";
 
-    for (let m = 0; m < (sopro ? 4 : 5); m++) {
+    for (let m = 0; m < setor.linhas; m++) {
       const maquina = nome + " " + (m + 1);
       cabecalhos.add(linhas.length);
       linhas.push([
@@ -1010,11 +1019,11 @@ function exportarPlanilha(dados, incluirApontamentosInjetora) {
       ]);
       const fila = filas[m];
       if (!fila) continue;
-      const agenda = programar(fila, sopro);
+      const agenda = programar(fila, id);
       fila.itens.forEach((item, i) => {
         if (sopro) ordensSopro.push({item, agenda: agenda[i]});
-        const status = sopro ? statusSopro(item) : statusProduto(item);
-        produtos.set(linhas.length, {item, rosa: !sopro && status === "VIRTUAL"});
+        const status = !injetora ? statusSopro(item) : statusProduto(item);
+        produtos.set(linhas.length, {item, rosa: injetora && status === "VIRTUAL"});
         linhas.push([
           maquina, formatarOP(item.op), item.codigo, item.descricao, item.qtd, item.taxa,
           status, data(agenda[i].inicio), data(agenda[i].fim),

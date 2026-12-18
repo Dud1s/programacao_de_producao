@@ -14,6 +14,57 @@ const calendarioProducao = (() => {
   const SOPRO = [[INICIO, FIM_SEGUNDO]];
   const INJETORAS = [[INICIO, 600], [640, 1020], [1060, FIM_SEGUNDO]];
 
+  const MONTAGEM = [[INICIO, 11 * 60 + 30], [12 * 60 + 10, 14 * 60 + 30]];
+  const setores = [
+    {id: "injetoras", nome: "Injetoras", aba: "INJETORA", campo: "filas", linhas: 5, chave: "mapa-producao-html-v2"},
+    {id: "sopro", nome: "Sopro", aba: "SOPRO", campo: "filas_sopro", linhas: 4, chave: "mapa-producao-sopro-v1"},
+    {id: "montagem", nome: "Montagem", aba: "MONTAGEM", campo: "filas_montagem", linhas: 1, chave: "mapa-producao-montagem-v1"}
+  ];
+
+  const kits = [
+    ["Special", 5, 90], ["Special", 6, 70], ["Soft", 5, 100],
+    ["Quadra", 5, 45], ["Quadra", 6, 35], ["Slim", 5, 45], ["Slim", 6, 35]
+  ].map(([modelo, pecas, taxa]) => ({modelo, pecas, taxa, nome: `Kit ${modelo} ${pecas} pçs`}));
+
+  // Primeiro os modelos específicos, para que "com braço" e "almofadado"
+  // não caiam na regra genérica da mesma família.
+  const produtosMontagem = [
+    ...kits,
+    {nome: "Caixa de descarga Economic 10 L", taxa: 90, padrao: /^(CAIXA|CX)\b.*\bDESC\w*.*\b(?:ECONOMIC|10\s*(?:L|LT|LTS|LITROS?)\b)/},
+    {nome: "Caixa de descarga 8 L", taxa: 100, padrao: /^(CAIXA|CX)\b.*\bDESC\w*.*\b0?8\s*(L|LT|LTS|LITROS?)\b/},
+    {nome: "Barras", taxa: 80, padrao: /^BARRAS?\b/},
+    {nome: "Sifão", taxa: 200, padrao: /^SIF(AO|OES)\b/},
+    {nome: "Engate", taxa: 200, padrao: /^ENGATES?\b/},
+    {nome: "Banqueta", taxa: 30, padrao: /^BANQUETAS?\b/},
+    {nome: "Cadeira com encosto e braço", taxa: 8, padrao: /^(CAD|CADEIRA)\b(?!.*\b(S|SEM) BRACOS?\b).*\bBRACOS?\b/},
+    {nome: "Cadeira com encosto", taxa: 12, padrao: /^(CAD|CADEIRA)\b.*\bENCOSTO\b/},
+    {nome: "Cantoneira Slim", taxa: 100, padrao: /^CANTONEIRA\b.*\bSLIM\b/},
+    {nome: "Cadeira de banho almofadada aberta ou fechada", taxa: 70, padrao: /\b(CAD|CADEIRA)\b.*\bBANHO\b(?=.*\bALMOF\w*).*\b(ABERT|FECH)\w*/},
+    {nome: "Cadeira de banho aberta ou fechada", taxa: 180, padrao: /\b(CAD|CADEIRA)\b.*\bBANHO\b.*\b(ABERT|FECH)\w*/}
+  ];
+
+  // Exceções confirmadas para descrições incompletas do cadastro.
+  const porCodigo = new Map([
+    ["10400081", "Caixa de descarga Economic 10 L"],
+    ["10400084", "Caixa de descarga 8 L"],
+    ["10400460", "Cadeira de banho aberta ou fechada"],
+    ["10400459", "Cadeira com encosto e braço"]
+  ]);
+
+  function identificarMontagem(descricao, codigo) {
+    const tipo = porCodigo.get(String(codigo || "").trim());
+    if (tipo) return produtosMontagem.find(produto => produto.nome === tipo);
+    const texto = String(descricao || "").normalize("NFD").replace(/\p{Diacritic}/gu, "")
+      .toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+    if (/^KIT\b/.test(texto)) {
+      const modelo = texto.match(/\b(SPECIAL|SOFT|QUADRA|SLIM)\b/)?.[1];
+      const pecas = texto.match(/\b0?(\d+)\s*(?:PCS?|PECAS?|UNIDADES?)\b/)?.[1]
+        ?? texto.match(/\b0?([56])\b/)?.[1];
+      return kits.find(kit => kit.modelo.toUpperCase() === modelo && kit.pecas === Number(pecas));
+    }
+    return produtosMontagem.find(produto => produto.padrao?.test(texto));
+  }
+
   function formatarOP(valor) {
     const texto = String(valor ?? "").trim();
     const numero = texto.match(/^(?:OP-)?(\d{1,5}|0\d{5})$/i)?.[1];
@@ -25,7 +76,8 @@ const calendarioProducao = (() => {
     while (true) {
       if (base >= PARADA && base < SO_PRIMEIRO) base = SO_PRIMEIRO;
       if (base >= PARADA_ANO_NOVO && base < RETORNO) base = RETORNO;
-      if (new Date(base * 1000).getUTCDay() !== 0) {
+      const dia = new Date(base * 1000).getUTCDay();
+      if (dia !== 0 && !(janelas === MONTAGEM && dia === 6)) {
         const limite = base >= SO_PRIMEIRO && base < PARADA_ANO_NOVO ? FIM_PRIMEIRO : FIM_SEGUNDO;
         for (const [inicio, fim] of janelas) {
           if (inicio >= limite) break;
@@ -48,8 +100,8 @@ const calendarioProducao = (() => {
       segundos -= disponivel;
       instante = fim;
 
-      // Pule apenas semanas inteiras com seis dias normais de produção.
-      if (fim % DIA === FIM_SEGUNDO * 60 && segundos > segundosSemana) {
+      // Pule apenas semanas inteiras sem alterações no calendário.
+      if (fim % DIA === janelas[janelas.length - 1][1] * 60 && segundos > segundosSemana) {
         let semanas = Math.ceil(segundos / segundosSemana) - 1;
         if (fim < RETORNO) {
           semanas = Math.min(semanas, Math.max(0, Math.floor((PARADA - fim) / (7 * DIA))));
@@ -60,9 +112,11 @@ const calendarioProducao = (() => {
     }
   }
 
-  function programar(fila, sopro) {
-    const janelas = sopro ? SOPRO : INJETORAS;
-    const segundosSemana = 6 * janelas.reduce((total, [a, b]) => total + b - a, 0) * 60;
+  function programar(fila, area) {
+    const sopro = area === "sopro" || area === true;
+    const montagem = area === "montagem";
+    const janelas = montagem ? MONTAGEM : sopro ? SOPRO : INJETORAS;
+    const segundosSemana = (montagem ? 5 : 6) * janelas.reduce((total, [a, b]) => total + b - a, 0) * 60;
     let cursor = Date.parse((fila.inicio || "") + "Z") / 1000;
     let opAnterior = "";
 
@@ -77,8 +131,9 @@ const calendarioProducao = (() => {
 
       const inicio = janela(cursor, janelas)[0];
       const op = formatarOP(item.op);
-      const setup = op && op === opAnterior ? 0 : (sopro ? 3600 : 1800);
-      const producao = item.qtd / item.taxa * 3600 * 1.15;
+      const setup = montagem || (op && op === opAnterior) ? 0 : (sopro ? 3600 : 1800);
+      const taxa = item.taxa || (montagem && identificarMontagem(item.descricao, item.codigo)?.taxa);
+      const producao = item.qtd / taxa * 3600 * 1.15;
       if (!Number.isFinite(producao) || producao < 0) return {};
       const fim = somarTrabalho(inicio, setup + producao, janelas, segundosSemana);
 
@@ -172,5 +227,5 @@ const calendarioProducao = (() => {
     return linhas.concat(listar(saldo, cortesFixos ? "Após 07/01 às 08:04:10" : ultimoFim), listar(semData, null));
   }
 
-  return {formatarOP, programar, entregasSopro};
+  return {formatarOP, programar, entregasSopro, setores, produtosMontagem, identificarMontagem};
 })();
