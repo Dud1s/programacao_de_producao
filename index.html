@@ -173,7 +173,7 @@
       <h2>Adicionar produto</h2>
 
       <div class="campos">
-        <label>Máquina <select name="maquina" id="maquinas"></select></label>
+        <label>Máquina <select name="maquina" id="maquinas" required></select></label>
         <label>OP <input name="op" inputmode="numeric" placeholder="Ex.: 56958"></label>
         <label>Código <input name="codigo" aria-describedby="retorno-material" required></label>
         <label class="descricao">Descrição <input name="descricao" required></label>
@@ -784,6 +784,14 @@ function renderizar() {
 }
 
 const cadastro = $("#cadastro");
+const seletorMaquina = cadastro.elements.maquina;
+if (maquinas.length > 1) {
+  const escolha = new Option("Selecione", "", true, true);
+  escolha.disabled = true;
+  seletorMaquina.add(escolha);
+}
+maquinas.forEach((nome, i) => seletorMaquina.add(new Option(nome, String(i))));
+
 const tipoMontagem = $("#tipo-montagem");
 
 let buscarDescricoesMontagem;
@@ -833,7 +841,13 @@ cadastro.onsubmit = evento => {
   evento.preventDefault();
 
   const dados = new FormData(cadastro);
-  const m = Number(dados.get("maquina"));
+  const destino = dados.get("maquina");
+  const m = maquinas.findIndex((_, i) => String(i) === destino);
+  if (m < 0 || !filas[m]) {
+    $("#mensagem").textContent = "Selecione a máquina para adicionar o produto.";
+    seletorMaquina.focus();
+    return;
+  }
   const codigo = dados.get("codigo").trim();
   const descricao = dados.get("descricao").trim();
 
@@ -852,7 +866,7 @@ cadastro.onsubmit = evento => {
   });
 
   cadastro.reset();
-  cadastro.elements.maquina.value = m;
+  seletorMaquina.value = String(m);
   $("#mensagem").textContent = "Produto adicionado.";
   salvar();
   renderizar();
