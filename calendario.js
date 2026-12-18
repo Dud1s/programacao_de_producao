@@ -9,6 +9,8 @@ const calendarioProducao = (() => {
 
   // Minutos desde a meia-noite. A troca entre 14:30 e 14:34 não duplica a capacidade.
   const INICIO = 5 * 60 + 30;
+  const INICIO_SOPRO_3 = SO_PRIMEIRO + INICIO * 60;
+  const FIM_SOPRO_3 = PARADA_ANO_NOVO;
   const FIM_PRIMEIRO = 14 * 60 + 34;
   const FIM_SEGUNDO = 23 * 60 + 22;
   const SOPRO = [[INICIO, FIM_SEGUNDO]];
@@ -71,10 +73,14 @@ const calendarioProducao = (() => {
     return numero ? "OP-" + numero.padStart(6, "0") : texto;
   }
 
-  function janela(instante, janelas) {
+  function janela(instante, janelas, sopro3) {
     let base = Math.floor(instante / DIA) * DIA;
     while (true) {
       if (base >= PARADA && base < SO_PRIMEIRO) base = SO_PRIMEIRO;
+      // Três turnos contínuos só no Sopro 3, antes da parada de Ano-Novo.
+      if (sopro3 && base >= SO_PRIMEIRO && instante < FIM_SOPRO_3 && base < FIM_SOPRO_3) {
+        return [Math.max(instante, INICIO_SOPRO_3), FIM_SOPRO_3];
+      }
       if (base >= PARADA_ANO_NOVO && base < RETORNO) base = RETORNO;
       const dia = new Date(base * 1000).getUTCDay();
       if (dia >= 1 && dia <= 5) {
@@ -91,9 +97,9 @@ const calendarioProducao = (() => {
     }
   }
 
-  function somarTrabalho(instante, segundos, janelas, segundosSemana) {
+  function somarTrabalho(instante, segundos, janelas, segundosSemana, sopro3) {
     while (true) {
-      const [inicio, fim] = janela(instante, janelas);
+      const [inicio, fim] = janela(instante, janelas, sopro3);
       const disponivel = fim - inicio;
       if (segundos <= disponivel) return inicio + segundos;
 
@@ -112,8 +118,9 @@ const calendarioProducao = (() => {
     }
   }
 
-  function programar(fila, area) {
+  function programar(fila, area, numeroMaquina) {
     const sopro = area === "sopro" || area === true;
+    const sopro3 = sopro && numeroMaquina === 3;
     const montagem = area === "montagem";
     const janelas = montagem ? MONTAGEM : sopro ? SOPRO : INJETORAS;
     const segundosSemana = 5 * janelas.reduce((total, [a, b]) => total + b - a, 0) * 60;
@@ -129,17 +136,17 @@ const calendarioProducao = (() => {
 
       if (!Number.isFinite(cursor)) return {};
 
-      const inicio = janela(cursor, janelas)[0];
+      const inicio = janela(cursor, janelas, sopro3)[0];
       const op = formatarOP(item.op);
       const setup = montagem || (op && op === opAnterior) ? 0 : (sopro ? 3600 : 1800);
       const taxa = item.taxa || (montagem && identificarMontagem(item.descricao, item.codigo)?.taxa);
       const producao = item.qtd / taxa * 3600 * 1.15;
       if (!Number.isFinite(producao) || producao < 0) return {};
-      const fim = somarTrabalho(inicio, setup + producao, janelas, segundosSemana);
+      const fim = somarTrabalho(inicio, setup + producao, janelas, segundosSemana, sopro3);
 
       cursor = fim;
       opAnterior = op;
-      return {inicio, fim, setup, producao};
+      return {inicio, fim, setup, producao, sopro3};
     });
   }
 
@@ -149,7 +156,7 @@ const calendarioProducao = (() => {
     const janelas = sopro ? SOPRO : INJETORAS;
     const ate = Math.min(fim, limite);
     while (cursor < ate) {
-      const [inicio, fechamento] = janela(cursor, janelas);
+      const [inicio, fechamento] = janela(cursor, janelas, agenda.sopro3);
       if (inicio >= ate) break;
       const termino = Math.min(fechamento, ate);
       const preparo = Math.min(setup, termino - inicio);

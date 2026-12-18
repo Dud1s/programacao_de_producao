@@ -137,7 +137,7 @@
       text-align: center; font: 700 11px/17px system-ui, sans-serif;
     }
   </style>
-  <script src="calendario.js?v=cortes-injecao1"></script>
+  <script src="calendario.js?v=sopro3-1"></script>
   <script src="entregas.js?v=cortes-injecao1"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js" defer></script>
@@ -349,6 +349,7 @@ const nomeMaquina = i => setorAtual.aba + " " + (i + 1);
 document.querySelector("#aba-" + areaAtual).setAttribute("aria-current", "page");
 document.title += " — " + nomeArea;
 if (ehMontagem) document.querySelector("#programacao-area p").textContent = "Montagem de segunda a sexta, das 05h30 às 14h30. Almoço das 11h30 às 12h10.";
+if (ehSopro) document.querySelector("#programacao-area p").textContent += " De 28 a 30/12/2026, Sopro 1, 2 e 4 apenas no 1º turno. Sopro 3 em três turnos contínuos, das 05h30 de 28/12 até 00h00 de 31/12.";
 const campoFilas = setorAtual.campo;
 let dadosDasAbas = {};
 const url = projeto + "/rest/v1/programacao_fabrica?select=filas,filas_sopro,filas_montagem";
@@ -422,7 +423,7 @@ function renderizar(filas) {
 
     const corpo = tabela.createTBody();
     corpo.setAttribute("role", "rowgroup");
-    const agenda = programar(fila, areaAtual);
+    const agenda = programar(fila, areaAtual, m + 1);
 
     fila.itens.forEach((item, i) => {
       const linha = corpo.insertRow();
@@ -1019,7 +1020,7 @@ function exportarPlanilha(dados, incluirApontamentosInjetora) {
       ]);
       const fila = filas[m];
       if (!fila) continue;
-      const agenda = programar(fila, id);
+      const agenda = programar(fila, id, m + 1);
       fila.itens.forEach((item, i) => {
         if (sopro) ordensSopro.push({item, agenda: agenda[i]});
         const status = !injetora ? statusSopro(item) : statusProduto(item);

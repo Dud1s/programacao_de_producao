@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mapa de Produção</title>
 
-  <script src="calendario.js?v=cortes-injecao1"></script>
+  <script src="calendario.js?v=sopro3-1"></script>
   <script src="entregas.js?v=cortes-injecao1"></script>
   <script src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js"></script>
 
@@ -166,7 +166,7 @@
   </section>
   <div id="programacao-area">
     <p>Produção de segunda a sexta. 1º turno das 05:30 às 14:34 e 2º turno das 14:30 às 23:22.</p>
-    <p>Sem produção de 24 a 27/12/2026 e de 31/12/2026 a 03/01/2027. De 28 a 30/12/2026, apenas o 1º turno.</p>
+    <p id="paradas-area">Sem produção de 24 a 27/12/2026 e de 31/12/2026 a 03/01/2027. De 28 a 30/12/2026, apenas o 1º turno.</p>
     <p id="regras-area">Pausas de 10:00 a 10:40 e de 17:00 a 17:40. Setup de 30 minutos por OP e acréscimo de 15% no tempo de produção.</p>
 
     <form id="cadastro" class="painel">
@@ -263,6 +263,7 @@ $("#aba-" + abaAtual).setAttribute("aria-current", "page");
 document.title += (modoSimulacao ? " — Simulação de " : " — ") + nomeArea;
 const maquinas = Array.from({length: setorAtual.linhas}, (_, i) => nomeMaquina(i));
 if (ehSopro) {
+  $("#paradas-area").textContent = "Sem produção de 24 a 27/12/2026 e de 31/12/2026 a 03/01/2027. De 28 a 30/12/2026, Sopro 1, 2 e 4 apenas no 1º turno. Sopro 3 em três turnos contínuos, das 05h30 de 28/12 até 00h00 de 31/12.";
   $("#regras-area").textContent = "Turnos contínuos, sem pausas. Setup de 60 minutos por OP e acréscimo de 15% no tempo de produção.";
   document.querySelector("[name=status]").parentElement.hidden = true;
 }
@@ -742,7 +743,7 @@ function renderizar() {
     });
 
     function atualizar() {
-      const agenda = programar(fila, areaAtual);
+      const agenda = programar(fila, areaAtual, m + 1);
       let visiveis = 0;
 
       valores = linhas.map(({item, status, virtual, inicio, ajuste, fim}, i) => {
@@ -1208,7 +1209,7 @@ function exportarPlanilha(dados, incluirApontamentosInjetora, simulacao = false)
       ]);
       const fila = filas[m];
       if (!fila) continue;
-      const agenda = programar(fila, id);
+      const agenda = programar(fila, id, m + 1);
       fila.itens.forEach((item, i) => {
         if (id === areaEntregas) ordensEntregas.push({item, agenda: agenda[i]});
         const status = !injetora ? statusSopro(item) : statusProduto(item, false);

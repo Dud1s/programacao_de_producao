@@ -75,7 +75,7 @@ Aplicação web para programar a produção de cinco injetoras, quatro máquinas
 | Setup por OP | 30 minutos | 60 minutos | Sem setup |
 | Acréscimo no tempo de produção | 15% | 15% | 15% |
 
-Os três setores param de 24 a 27/12/2026 e de 31/12/2026 a 03/01/2027. De 28 a 30/12/2026, a Montagem mantém seu expediente e as Injetoras e o Sopro trabalham apenas no primeiro turno. Nos dias de dois turnos, os quatro minutos de sobreposição contam uma única vez por máquina.
+Os três setores param de 24 a 27/12/2026 e de 31/12/2026 a 03/01/2027. De 28 a 30/12/2026, a Montagem mantém seu expediente e as Injetoras e os Sopros 1, 2 e 4 trabalham apenas no primeiro turno. O Sopro 3 trabalha em três turnos contínuos das 05h30 de 28/12 até 00h00 de 31/12. Nos dias de dois turnos, os quatro minutos de sobreposição contam uma única vez por máquina.
 
 O sistema divide a quantidade pelas peças por hora, acrescenta 15% ao tempo de produção e soma o setup. Linhas consecutivas da mesma OP compartilham o setup. Se a produção passar do horário de trabalho, o tempo restante é transferido para a próxima janela disponível. Aos sábados e domingos, os três setores ficam fora da programação. No Controle, os sábados deixam de compor o tempo disponível do OEE a partir de 19/12/2026, preservando os períodos anteriores.
 
