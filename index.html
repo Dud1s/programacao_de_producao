@@ -200,6 +200,13 @@
 
     <div id="importacao" class="painel" hidden>
       <strong id="contagem"></strong>
+      <div id="conferencia-montagem" hidden>
+        <div class="acoes">
+          <label>Início da produção <input type="datetime-local" id="inicio-importado" step="1"></label>
+          <span id="resumo-montagem"></span>
+        </div>
+        <div id="taxas-pendentes"></div>
+      </div>
       <p>Confirme para substituir as filas da aba aberta pelos produtos da planilha.</p>
       <button class="primario" id="confirmar" type="button">Confirmar importação</button>
       <button id="cancelar" type="button">Cancelar</button>
@@ -796,6 +803,10 @@ if (ehMontagem) {
   regras.hidden = true;
   cadastro.elements.status.parentElement.hidden = true;
   cadastro.elements.maquina.parentElement.hidden = true;
+  $("#area-importar").title = "Código, Descrição e Qtd a produzir";
+  $("#importacao p").textContent = modoSimulacao
+    ? "Confirme para substituir a fila da simulação. Os lotes seguem a ordem da planilha."
+    : "Confirme para substituir a fila da Montagem. Os lotes seguem a ordem da planilha.";
   cadastro.elements.codigo.placeholder = "Digite o código";
   cadastro.elements.descricao.placeholder = "Preenchida pelo cadastro";
   cadastro.elements.qtd.min = "1";
@@ -960,6 +971,44 @@ function localizarAba(arquivos) {
   return lerXML(arquivos[caminho]);
 }
 
+// O catálogo serve para identificar a taxa. Cada linha da planilha é um lote independente.
+async function conferirMontagem(fila, materiais) {
+  const codigos = materiais.map(({item}) => item.codigo.toUpperCase());
+  const descricoes = await buscarDescricoesMontagem(codigos);
+  const pendentes = $("#taxas-pendentes");
+  pendentes.replaceChildren();
+  for (const {item, numero} of materiais) {
+    const descricaoCadastro = descricoes.get(item.codigo.toUpperCase());
+    if (!item.descricao) item.descricao = descricaoCadastro;
+    if (!item.descricao) throw new Error(`Linha ${numero}, código ${item.codigo}. Informe a descrição do produto.`);
+    const identificar = calendarioProducao.identificarMontagem;
+    const produto = identificar(descricaoCadastro, item.codigo) || identificar(item.descricao, item.codigo);
+    if (produto) item.taxa = produto.taxa;
+    if (Number.isFinite(item.taxa) && item.taxa >= 0.01) continue;
+
+    if (!pendentes.childElementCount) elemento("strong", pendentes, "Informe as velocidades que faltam para confirmar.");
+    const linha = elemento("div", pendentes, "", "acoes");
+    const rotulo = elemento("label", linha, `Linha ${numero} · ${item.codigo} · ${item.descricao}`);
+    const taxa = elemento("input", rotulo);
+    taxa.type = "number";
+    taxa.min = "0.01";
+    taxa.step = "any";
+    taxa.placeholder = "Peças/h";
+    taxa.required = true;
+    taxa.setAttribute("aria-label", "Peças/h da linha " + numero);
+    taxa.oninput = () => { item.taxa = taxa.valueAsNumber; };
+  }
+  $("#inicio-importado").value = fila.inicio || filas[0]?.inicio || "";
+  const pecas = fila.itens.reduce((soma, item) => soma + item.qtd, 0);
+  const distintos = new Set(codigos).size;
+  $("#resumo-montagem").textContent = [
+    fila.itens.length === 1 ? "1 lote" : fila.itens.length + " lotes",
+    distintos === 1 ? "1 código" : distintos + " códigos",
+    pecas === 1 ? "1 peça" : pecas.toLocaleString("pt-BR") + " peças"
+  ].join(" · ");
+  $("#conferencia-montagem").hidden = false;
+}
+
 async function importar(arquivo) {
   const campo = $("#arquivo");
   if (!arquivo || campo.disabled) return;
@@ -988,9 +1037,9 @@ async function importar(arquivo) {
     for (const {numero, valores} of linhasImportadas) {
       if (ehMontagem && !encontrouCabecalho && !ehCabecalho(valores)) {
         const titulos = valores.map(v => normalizar(v).replace(/[^A-Z0-9]/g, ""));
-        const indice = (...nomes) => titulos.findIndex(t => nomes.includes(t));
+        const indice = (...nomes) => nomes.map(nome => titulos.indexOf(nome)).find(i => i >= 0) ?? -1;
         const desc = indice("DESCRICAO", "KIT", "PRODUTO");
-        const qtd = indice("QUANTIDADE", "QTD", "QTDE", "QTDAPRODUZIR", "QUANTIDADEAPRODUZIR");
+        const qtd = indice("QTDAPRODUZIR", "QTDEAPRODUZIR", "QUANTIDADEAPRODUZIR", "QUANTIDADE", "QTD", "QTDE");
         if (indice("CODIGO", "SKU") >= 0 && qtd >= 0) {
           colunasMontagem = [indice("MAQUINA", "LINHA"), indice("OP"), indice("CODIGO", "SKU"), desc, qtd,
             indice("PECASH", "PECASHORA"), -1, indice("INICIO")];
@@ -1018,6 +1067,7 @@ async function importar(arquivo) {
           !Number.isFinite(quantidade) || quantidade < 0 || quantidade > 10000000 ||
           (ehMontagem ? !Number.isInteger(quantidade) || quantidade < 1 :
             !descricao || !Number.isFinite(pecasHora) || pecasHora < 0.01)) {
+        if (ehMontagem) throw new Error(`Confira o código e a quantidade a produzir na linha ${numero}. Use uma quantidade inteira e positiva.`);
         throw new Error(`Confira máquina, código, descrição, quantidade e peças/h na linha ${numero}.`);
       }
       if (inicio && !novas[m].inicio) {
@@ -1038,22 +1088,15 @@ async function importar(arquivo) {
       if (total > 5000) throw new Error("Importe até 5.000 produtos por vez.");
     }
 
+    if (!total && ehMontagem) throw new Error("Confira se há produtos sob os títulos Código, Descrição e Qtd a produzir.");
     if (!total) throw new Error("Nenhum produto encontrado no formato do mapa.");
 
     if (ehMontagem) {
       $("#mensagem").textContent = "Consultando os códigos da Montagem…";
-      const descricoes = await buscarDescricoesMontagem(materiais.map(({item}) => item.codigo.toUpperCase()));
-      for (const {item, numero} of materiais) {
-        item.descricao = descricoes.get(item.codigo.toUpperCase()) || item.descricao;
-        const produto = calendarioProducao.identificarMontagem(item.descricao, item.codigo);
-        if (produto) item.taxa = produto.taxa;
-        if (!item.descricao || !Number.isFinite(item.taxa) || item.taxa < 0.01) {
-          throw new Error(`Linha ${numero}, código ${item.codigo}. Confira a descrição e informe peças/h se o modelo não for reconhecido.`);
-        }
-      }
+      await conferirMontagem(novas[0], materiais);
     }
     importacao = {filas: novas, modelo: ""};
-    $("#contagem").textContent = arquivo.name + " · " +
+    $("#contagem").textContent = ehMontagem ? arquivo.name : arquivo.name + " · " +
       novas.map((fila, i) => `${maquinas[i]}: ${fila.itens.length}`).join(" | ");
 
     $("#mensagem").textContent = "";
@@ -1080,6 +1123,12 @@ $("#area-importar").ondrop = evento => {
 
 $("#confirmar").onclick = () => {
   if (!importacao) return;
+  if (ehMontagem) {
+    for (const campo of $("#conferencia-montagem").querySelectorAll("input")) {
+      if (!campo.reportValidity()) return;
+    }
+    importacao.filas[0].inicio = $("#inicio-importado").value;
+  }
   ({filas, modelo} = importacao);
   importacao = undefined;
   filtros.forEach(filtro => filtro.clear());

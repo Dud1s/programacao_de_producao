@@ -45,7 +45,8 @@ Aplicação web para programar a produção de cinco injetoras, quatro máquinas
 ### Montagem
 
 - Na aba [Montagem](https://dud1s.github.io/programacao_de_producao/?area=montagem), digite o código e a quantidade. A descrição vem do cadastro de materiais. Confira o tipo identificado e a taxa em peças por hora. Se o modelo não for reconhecido, selecione o tipo ou preencha a velocidade.
-- A importação aceita o formato do mapa ou uma planilha com **Código** e **Quantidade**. O cadastro prevalece sobre a descrição do Excel. Sem uma regra conhecida, o arquivo precisa trazer a velocidade em **Peças/h**. Códigos fora do cadastro precisam de descrição.
+- O modelo de Montagem usa as colunas **CÓDIGO**, **DESCRIÇÃO** e **QTD a produzir**. Cada linha forma um lote, inclusive quando o código se repete. A fila mantém a ordem e a descrição do arquivo. O painel consulta o cadastro pelo código para calcular a velocidade e usa a descrição enviada quando necessário. Também aceita o Excel do mapa ou apenas código e quantidade para produtos cadastrados.
+- Antes da confirmação, confira os lotes, códigos distintos e total de peças. O início vem da planilha ou da fila atual, quando disponível, e pode ser editado. Se faltar velocidade para algum produto, informe as peças por hora na própria tela.
 - A fila usa `estado.montagem`, a coluna `filas_montagem` da consulta da fábrica e o mesmo controle de revisão das demais áreas. Os rascunhos da simulação são independentes.
 
 | Produto | Peças/h |
