@@ -3,6 +3,7 @@ const calendarioProducao = (() => {
 
   const DIA = 86400;
   const DOMINGO_EXTRA = Date.UTC(2026, 11, 20) / 1000;
+  const EXPEDIENTE_REDUZIDO = Date.UTC(2026, 11, 23) / 1000;
   const PARADA = Date.UTC(2026, 11, 24) / 1000;
   const SO_PRIMEIRO = Date.UTC(2026, 11, 28) / 1000;
   const PARADA_ANO_NOVO = Date.UTC(2026, 11, 31) / 1000;
@@ -93,10 +94,18 @@ const calendarioProducao = (() => {
       const dia = new Date(base * 1000).getUTCDay();
       const domingoExtra = base === DOMINGO_EXTRA && (janelas === INJETORAS || janelas === TURNOS_CONTINUOS);
       if (domingoExtra || (dia >= 1 && dia <= 5)) {
-        // Recorte do turno extra nas janelas do setor para manter as pausas.
-        const abertura = domingoExtra ? 7 * 60 : INICIO;
-        const limite = domingoExtra ? 15 * 60
-          : base >= SO_PRIMEIRO && base < PARADA_ANO_NOVO ? FIM_PRIMEIRO : FIM_SEGUNDO;
+        // Os horários especiais limitam as janelas de cada setor e preservam o revezamento da simulação.
+        let abertura = INICIO;
+        let limite = FIM_SEGUNDO;
+        if (domingoExtra) {
+          abertura = 7 * 60;
+          limite = 15 * 60;
+        } else if (base === EXPEDIENTE_REDUZIDO) {
+          abertura = 6 * 60;
+          limite = 14 * 60 + 30;
+        } else if (base >= SO_PRIMEIRO && base < PARADA_ANO_NOVO) {
+          limite = FIM_PRIMEIRO;
+        }
         for (const [inicio, fim] of janelas) {
           if (inicio >= limite) break;
           if (fim <= abertura) continue;
